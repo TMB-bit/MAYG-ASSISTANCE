@@ -26,7 +26,7 @@ def _valid_https_url(value):
 
 def setup_wizard():
     """Collect and validate first-run configuration before writing .env."""
-    print("\\n=== MAYG: Usanidi wa mara ya kwanza ===")
+    print("\n=== MAYG: Usanidi wa mara ya kwanza ===")
     print("Majibu yako yatahifadhiwa kwenye .env; API keys na siri hazitaonyeshwa.")
     while True:
         owner = _ask_required("Namba ya mmiliki (+255...): ")
@@ -71,12 +71,12 @@ def setup_wizard():
     lines = ["# MAYG configuration; keep this file private."]
     lines.extend(f"{key}={value}" for key, value in values.items())
     path = Path(".env")
-    path.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     try:
         path.chmod(0o600)
     except OSError:
         print("ONYO: Haikuwezekana kuweka ruhusa 600 kwenye .env.")
-    print("\\nMipangilio imehifadhiwa kwenye .env.")
+    print("\nMipangilio imehifadhiwa kwenye .env.")
     print("Device Token imetengenezwa moja kwa moja; usiishiriki hadharani.")
     load_dotenv()
 
