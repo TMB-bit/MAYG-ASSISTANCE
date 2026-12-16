@@ -43,6 +43,12 @@ def normalize_number(value):
     value=re.sub(r"[\s()\-]","",str(value or ""))
     return "+"+value[2:] if value.startswith("00") else value
 
+
+def is_allowed_phone_number(value):
+    """Allow Tanzanian mobile numbers only; reject short service codes."""
+    number=normalize_number(value)
+    return bool(re.fullmatch(r"(?:0[67][0-9]{8}|(?:\+?255)[67][0-9]{8})",number))
+
 class Store:
     def __init__(self,path):
         p=Path(path); p.parent.mkdir(parents=True,exist_ok=True)
@@ -160,7 +166,7 @@ class Termux:
         return [x for x in data if isinstance(x,dict)]
     def send_sms(self,number,body):
         n=normalize_number(number)
-        if not re.fullmatch(r"\+?[0-9]{7,15}",n): raise ValueError("Namba ya simu si sahihi.")
+        if not is_allowed_phone_number(n): raise ValueError("Namba hairuhusiwi: tumia namba ya simu ya mkononi ya Tanzania (06/07 au 2556/2557).")
         if not body.strip() or len(body)>1200: raise ValueError("SMS lazima iwe na maandishi na isizidi herufi 1200.")
         self.run(["termux-sms-send","-n",n,body],timeout=45)
 
@@ -370,7 +376,7 @@ class MAYGBot:
             if isinstance(nums,dict): nums=[nums.get("number") or nums.get("value") or ""]
             for n in nums:
                 if isinstance(n,dict): n=n.get("number") or n.get("value") or ""
-                if n and name: self.store.add_contact(str(n),name); count+=1
+                if n and name and is_allowed_phone_number(n): self.store.add_contact(str(n),name); count+=1
         return count
     def import_history(self):
         try: items=self.phone.recent_sms(days=3,page_size=40)
@@ -378,7 +384,7 @@ class MAYGBot:
         count=0
         for raw in items:
             m=parse_sms(raw)
-            if m["number"] and m["body"]:
+            if is_allowed_phone_number(m["number"]) and m["body"]:
                 self.store.add_message(m["id"],m["number"],m["direction"],m["body"],m["sent_at"],"import",is_sensitive_text(m["body"])); count+=1
         return count
     def _handle_owner(self,body,sender=None,role="owner"):
@@ -520,7 +526,8 @@ class MAYGBot:
         self.store.save_conversation(n,mode="owner",session_started=start,last_activity=now,pending_due=now+wait,pending_kind=kind)
     def _process_sms(self,raw):
         m=parse_sms(raw)
-        if not m["number"] or not m["body"]: return
+        # Reject service short codes before storage, routing, or AI processing.
+        if not is_allowed_phone_number(m["number"]) or not m["body"]: return
         if self.store.db.execute("SELECT 1 FROM messages WHERE id=?",(m["id"],)).fetchone(): return
         if m["direction"]=="out": self._manual_outgoing(m); return
         owner_number=self.store.get("owner_phone")
