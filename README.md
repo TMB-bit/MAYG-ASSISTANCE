@@ -37,6 +37,17 @@ MAYG hutengeneza Device Token yenyewe na kuhifadhi mipangilio kwenye faili .env.
 
 Wizard itaendeshwa mara ya kwanza tu. Hakikisha Worker URL na Enrollment Secret vipo; bila hivyo kifaa hakiwezi kujiunga na Bridge.
 
+## Msaidizi wa Mmiliki
+
+Namba ya msaidizi husajiliwa moja kwa moja ndani ya Termux baada ya mmiliki mkuu kuthibitishwa. Simamisha MAYG, kisha endesha:
+
+~~~bash
+cd ~/MAYG-ASSISTANCE
+python main.py --configure-assistant
+~~~
+
+Ingiza namba ya msaidizi kwa muundo wa kimataifa na uthibitishe kwa kuandika NDIYO. Namba huhifadhiwa kwenye SQLite ya kifaa, si kwenye .env. Msaidizi anaweza kutumia amri za uendeshaji na majaribio kama mmiliki, lakini hawezi kubadilisha ENV, API keys, tokens za kifaa, siri za Bridge au namba/uthibitisho wa mmiliki mkuu. Ruhusa zake zinafanya kazi tu baada ya mmiliki mkuu kuthibitishwa. Kuondoa ruhusa: `python main.py --remove-assistant`.
+
 ## Uthibitisho wa mmiliki na kuwasha AI
 
 Baada ya kuanza, MAYG itaonyesha code ya uthibitisho. Tuma SMS kutoka namba ya mmiliki kwenda kwenye SIM ya simu inayoendesha MAYG:
