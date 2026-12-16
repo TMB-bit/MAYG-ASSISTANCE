@@ -95,7 +95,7 @@ class CoreTests(unittest.TestCase):
             bot.store.set("owner_phone", "+255700000000")
             bot.store.set("owner_verified", "1")
             calls = []
-            bot._handle_owner = lambda body: calls.append(body)
+            bot._handle_owner = lambda body, sender=None, role="owner": calls.append(body)
             raw = {
                 "_id": 999,
                 "number": "+255700000000",
