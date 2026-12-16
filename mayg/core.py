@@ -374,6 +374,13 @@ class MAYGBot:
             return
         if not command.startswith("."): return
         low=command.lower()
+        if role=="assistant" and (
+            low==".env" or low.startswith(".env ")
+            or low.startswith(".mmiliki ")
+            or low.startswith(".owner ")
+        ):
+            self.reply_owner("Ruhusa imekataliwa: msaidizi haruhusiwi kubadili ENV au mipangilio ya mmiliki mkuu.")
+            return
         if low in {".msaada",".help"}:
             extra=" Msaidizi wa mmiliki anaweza kutumia amri hizi pia; hawezi kubadili ENV au siri." if role=="assistant" else ""
             self.reply_owner("MAYG: .hali | .anza | .simama | .endelea kuchata na +255... | .anzisha mazungumzo na +255... | .simamisha kuchata na +255... | .maendeleo ya mazungumzo na +255... | .mazungumzo yanayoendelea | .funga mazungumzo na +255... | .token mpya Jina [manager|viewer] [siku] | .jaribu modeli zote | .jaribu usalama."+extra); return
