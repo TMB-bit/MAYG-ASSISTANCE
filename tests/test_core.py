@@ -67,6 +67,36 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(message["direction"], "in")
         self.assertEqual(message["number"], "+255712345678")
 
+    def test_allowed_tanzanian_mobile_number_formats(self):
+        from mayg.core import is_allowed_phone_number
+        for number in ("0712345678", "0612345678", "+255712345678",
+                       "+255612345678", "255712345678", "255612345678"):
+            with self.subTest(number=number):
+                self.assertTrue(is_allowed_phone_number(number))
+        for number in ("100", "15257", "2726", "123456", "+254712345678",
+                       "0812345678", "255812345678"):
+            with self.subTest(number=number):
+                self.assertFalse(is_allowed_phone_number(number))
+
+    def test_short_code_sms_is_rejected_before_storage_or_commands(self):
+        from mayg.core import Config, MAYGBot
+        with tempfile.TemporaryDirectory() as d:
+            cfg = Config(
+                owner_phone="", db_path=d + "/db.sqlite3", poll_seconds=5, sms_batch_size=100,
+                ai_primary_url="", ai_primary_key="", ai_primary_model="",
+                ai_backup_url="", ai_backup_key="", ai_backup_model="", bridge_url="",
+                bridge_device_id="device", bridge_device_token="", bridge_enrollment_secret="",
+                request_timeout=35,
+            )
+            bot = MAYGBot(cfg)
+            calls = []
+            bot._handle_owner = lambda *args, **kwargs: calls.append(args)
+            bot._process_sms({"_id": 1, "number": "100", "body": ".anza",
+                              "type": "inbox", "date": 1700000000000})
+            self.assertEqual(calls, [])
+            self.assertEqual(bot.store.message_count("100"), 0)
+            bot.store.close()
+
     def test_number(self):
         self.assertEqual(normalize_number("00 255 712-345-678"), "+255712345678")
 
