@@ -57,14 +57,15 @@ def configure_env():
         "4": ("AI_BACKUP_API_KEY", "Backup API Key (inaweza kuwa tupu)", True),
         "5": ("MAYG_BRIDGE_URL", "Cloudflare Bridge URL", False),
         "6": ("MAYG_DEVICE_ID", "Device ID", False),
-        "7": ("MAYG_OWNER_PHONE", "Owner phone (+255...)", False),
-        "8": ("MAYG_REQUEST_TIMEOUT", "Request timeout (5-90)", False),
-        "9": ("MAYG_POLL_SECONDS", "Poll interval (3-60)", False),
+        "7": ("MAYG_REQUEST_TIMEOUT", "Request timeout (5-90)", False),
+        "8": ("MAYG_POLL_SECONDS", "Poll interval (3-60)", False),
     }
     print("\\n=== MAYG ENV salama ===")
     for key, (env_key, label, secret) in fields.items():
         print(f"{key}. {label}")
     choice = input("Chagua namba ya sehemu ya kubadili: ").strip()
+    if choice == "9":
+        return change_owner()
     if choice not in fields:
         print("Chaguo si sahihi; hakuna mabadiliko.")
         return 1
