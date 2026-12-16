@@ -501,7 +501,12 @@ class MAYGBot:
             p=cmd.get("payload") if isinstance(cmd.get("payload"),dict) else {}
             ok=False; result="Amri haijulikani."
             try:
-                if kind=="start": self.store.set("auto_replies_active","1"); ok=True; result="Automatic replies on."
+                if kind=="start":
+                    if not (self.verified() and self.cfg.ai_ready()):
+                        raise RuntimeError("Mmiliki hajathibitishwa au AI haijasanidiwa.")
+                    if not self.ai.discover_models(force=True):
+                        raise RuntimeError("Hakuna modeli ya bure iliyothibitishwa; AI haijawashwa.")
+                    self.store.set("auto_replies_active","1"); ok=True; result="Automatic replies on."
                 elif kind=="stop": self.store.set("auto_replies_active","0"); ok=True; result="Automatic replies off."
                 elif kind=="send_sms":
                     n=normalize_number(str(p.get("number",""))); body=str(p.get("body",""))
