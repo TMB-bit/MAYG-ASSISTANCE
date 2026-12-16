@@ -210,6 +210,28 @@ class CoreTests(unittest.TestCase):
             self.assertEqual(calls, [(".jaribu modeli zote", "+255753042791", "assistant")])
             bot.store.close()
 
+    def test_assistant_cannot_change_env_or_owner_settings(self):
+        from mayg.core import Config, MAYGBot
+        with tempfile.TemporaryDirectory() as d:
+            cfg = Config(
+                owner_phone="", db_path=d + "/db.sqlite3", poll_seconds=5, sms_batch_size=100,
+                ai_primary_url="", ai_primary_key="", ai_primary_model="",
+                ai_backup_url="", ai_backup_key="", ai_backup_model="", bridge_url="",
+                bridge_device_id="device", bridge_device_token="", bridge_enrollment_secret="",
+                request_timeout=35,
+            )
+            bot = MAYGBot(cfg)
+            bot.store.set("owner_phone", "+255700000000")
+            bot.store.set("owner_verified", "1")
+            sent = []
+            bot.reply_owner = sent.append
+            bot._handle_owner(".env api-key bad", sender="+255753042791", role="assistant")
+            self.assertIn("Ruhusa imekataliwa", sent[-1])
+            bot._handle_owner(".mmiliki badilisha +255711111111", sender="+255753042791", role="assistant")
+            self.assertIn("Ruhusa imekataliwa", sent[-1])
+            self.assertEqual(bot.store.get("owner_phone"), "+255700000000")
+            bot.store.close()
+
     def test_unverified_owner_assistant_is_denied(self):
         from mayg.core import Config, MAYGBot
         with tempfile.TemporaryDirectory() as d:
