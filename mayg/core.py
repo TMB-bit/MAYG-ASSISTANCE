@@ -222,13 +222,21 @@ class AIEngine:
         if not candidates:
             raise RuntimeError("Hakuna modeli iliyothibitishwa kuwa bure. Kagua API URL/Key au jaribu tena baadaye.")
         import random
+        active_id=self.store.get("active_free_model","")
+        active=next((x for x in candidates if x["base"]+"|"+x["model"]==active_id),None)
         random.shuffle(candidates)
+        if active:
+            candidates.remove(active)
+            candidates.insert(0,active)
+        elif candidates:
+            self.store.set("active_free_model",candidates[0]["base"]+"|"+candidates[0]["model"])
         errors=[]
         for item in candidates:
             try:
                 answer=self._chat(item["base"],item["key"],item["model"],msgs)
                 if not safe_ai_reply(answer): raise RuntimeError("Jibu limezuiwa na ukaguzi wa usalama.")
                 self.store.set("last_model_used",item["model"])
+                self.store.set("active_free_model",item["base"]+"|"+item["model"])
                 self.store.set("last_model_provider",item["provider"])
                 self.store.set("last_ai_error","")
                 return answer
