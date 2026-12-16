@@ -45,7 +45,7 @@ def setup_wizard():
         if not _valid_https_url(backup_url):
             raise ValueError("Backup API URL lazima ianze na https://. Anzisha setup tena.")
         backup_key = _ask_required("Backup API Key (haitaonekana): ", secret=True)
-    bridge_url = _ask_required("Cloudflare Worker URL (https://...workers.dev): ").rstrip("/")
+    bridge_url = _ask_required("Cloudflare Worker URL [https://mayg-sms-bridge.mwiseco2025.workers.dev]: ", default="https://mayg-sms-bridge.mwiseco2025.workers.dev").rstrip("/")
     if not _valid_https_url(bridge_url):
         raise ValueError("Cloudflare Worker URL lazima ianze na https://. Anzisha setup tena.")
     bridge_device_id = input("Device ID [mayg-android-01]: ").strip() or "mayg-android-01"
