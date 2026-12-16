@@ -436,7 +436,9 @@ class MAYGBot:
                 elif kind=="close_session":
                     n=normalize_number(str(p.get("number",""))); self.store.save_conversation(n,session_started=0,pending_due=None,pending_kind=None)
                     ok=True; result="Session imefungwa."
-                elif kind=="sync": ok=True; result="Sync imeombwa."
+                elif kind=="sync":
+                    contacts=self.import_contacts(); history=self.import_history()
+                    ok=True; result=f"Usawazishaji umekamilika: contacts {contacts}, SMS mpya {history}."
             except Exception as e: result=str(e)[:220]
             if cid: self.bridge.ack(cid,ok,result)
     def run(self):
