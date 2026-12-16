@@ -408,7 +408,7 @@ class MAYGBot:
             "mmiliki": ".mmiliki hali | .mmiliki thibitisha | .mmiliki badilisha",
             "usalama": ".usalama hali | .usalama jaribu | .usalama ripoti | .usalama historia | .usalama zuia +255... | .usalama ruhusu +255...",
             "bridge": ".bridge hali | .bridge test | .bridge sync | .bridge kifaa | .bridge token | .bridge heartbeat | .bridge hitilafu",
-            "dashboard": ".dashboard hali | .dashboard token mpya Jina [manager|viewer] [siku] | .dashboard token orodha | .dashboard token futa",
+            "dashboard": ".dashboard hali | .dashboard token mpya Jina [manager|viewer] [siku] | .dashboard token orodha | .dashboard token futa USER_ID",
             "diagnostics": ".diagnostics | .diagnostics ai | .diagnostics sms | .diagnostics bridge | .diagnostics storage | .diagnostics security | .backup tengeneza | .backup hali | .cache futa | .matengenezo",
         }
         return groups.get(group, "Makundi: mfumo, ai, env, sms, mazungumzo, mmiliki, usalama, bridge, dashboard, diagnostics. Tumia .msaada <kundi>.") if group else "MAYG: " + " | ".join(groups.keys()) + ". Tumia .msaada <kundi> kuona command zote."
@@ -494,6 +494,20 @@ class MAYGBot:
             return
         if low in {".mazungumzo",".mazungumzo yanayoendelea"}:
             rows=self.store.bot_conversations(); self.reply_owner("Bot: "+", ".join(x["number"] for x in rows[:10]) if rows else "Hakuna mazungumzo ya bot."); return
+        for prefix in (".anzisha mazungumzo na ",".mazungumzo anzisha "):
+            if low.startswith(prefix):
+                try: n=self._cmd_number(command,prefix)
+                except ValueError as e: self.reply_owner(str(e)); return
+                if not (self.active() and self.verified()):
+                    self.reply_owner("Washa AI kwa .anza kwanza."); return
+                try:
+                    answer=self.ai.reply(n); self.phone.send_sms(n,answer); now=time.time()
+                    self.store.add_message(f"bot:{uuid.uuid4()}",n,"out",answer,now,"bot")
+                    self.store.save_conversation(n,mode="bot",session_started=now,last_activity=now,pending_due=None,pending_kind=None)
+                    self.bridge.event({"type":"sms_sent","number":n,"body":answer,"at":int(now),"source":"bot"})
+                    self.reply_owner("Mazungumzo mapya ya bot yameanzishwa na "+n)
+                except Exception as e: self.reply_owner("Imeshindwa kuanzisha: "+str(e)[:180])
+                return
         for prefix,mode in ((".kabidhi ","bot"),(".rudisha ","owner"),(".endelea kuchata na ","bot"),(".simamisha kuchata na ","owner")):
             if low.startswith(prefix):
                 try: n=self._cmd_number(command,prefix)
@@ -505,7 +519,7 @@ class MAYGBot:
             mode="bot" if low==".kabidhi zote" else "owner"
             self.store.db.execute("UPDATE conversations SET mode=?,pending_due=NULL,pending_kind=NULL",(mode,)); self.store.db.commit()
             self.reply_owner("Mazungumzo yote yamekabidhiwa: "+mode); return
-        for prefix,kind in ((".mazungumzo hali ","status"),(".maendeleo ya mazungumzo na ","status"),(".mazungumzo historia ","history"),(".funga mazungumzo na ","close"),(".mazungumzo funga ","close"),(".mazungumzo anzisha ","start")):
+        for prefix,kind in ((".mazungumzo hali ","status"),(".maendeleo ya mazungumzo na ","status"),(".mazungumzo historia ","history"),(".funga mazungumzo na ","close"),(".mazungumzo funga ","close"),):
             if low.startswith(prefix):
                 try: n=self._cmd_number(command,prefix)
                 except ValueError as e: self.reply_owner(str(e)); return
