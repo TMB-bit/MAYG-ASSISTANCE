@@ -470,6 +470,8 @@ class MAYGBot:
         if low==".env reset-models":
             self.store.set("free_model_candidates","{}"); self.store.set("active_model","")
             self.reply_owner("Orodha ya modeli itagunduliwa upya kwenye jaribio linalofuata."); return
+        if low==".env owner-phone":
+            self.reply_owner("Namba ya mmiliki hubadilishwa kwa uthibitisho maalum. Simamisha MAYG kisha endesha: python main.py --change-owner."); return
         if low.startswith(".env "):
             self.reply_owner("Mabadiliko ya ENV hufanywa ndani ya Termux pekee. Simamisha MAYG kisha endesha: python main.py --configure-env. Usitume API keys, tokens au siri kwa SMS."); return
         if low==".sms hali":
@@ -555,6 +557,8 @@ class MAYGBot:
                 self.store.set("security_blocked_numbers",json.dumps(sorted(blocked)))
                 self.reply_owner(n+(" amezuiwa." if add else " ameruhusiwa.")); return
         if low in {".bridge hali",".bridge heartbeat"}:
+            if low==".bridge heartbeat":
+                self.bridge.heartbeat(self.active(),self.verified())
             self.reply_owner(f"Bridge={'tayari' if self.cfg.bridge_ready() else 'haipo'}; device={self.cfg.bridge_device_id}; URL={self.cfg.bridge_url}."); return
         if low==".bridge test":
             try:
