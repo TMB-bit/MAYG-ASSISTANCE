@@ -250,6 +250,7 @@ class AIEngine:
                 answer=self._chat(item["base"],item["key"],item["model"],msgs)
                 if not safe_ai_reply(answer): raise RuntimeError("Jibu limezuiwa na ukaguzi wa usalama.")
                 self.store.set("last_model_used",item["model"])
+                self.store.set("active_free_model",item["base"]+"|"+item["model"])
                 self.store.set("last_model_provider",item["provider"])
                 self.store.set("last_ai_error","")
                 return answer
