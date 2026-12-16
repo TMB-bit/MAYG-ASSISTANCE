@@ -327,13 +327,13 @@ class CoreTests(unittest.TestCase):
             self.assertEqual([row["id"] for row in rows], ["recent"])
             store.close()
 
-    def test_ai_context_excludes_messages_older_than_three_days(self):
+    def test_ai_context_excludes_messages_older_than_thirty_days(self):
         import time
         from mayg.core import AIEngine
         with tempfile.TemporaryDirectory() as d:
             store = Store(d + "/db.sqlite3")
             now = time.time()
-            store.add_message("old", "+255712345678", "in", "Mazungumzo ya zamani", now - 4*86400, "import")
+            store.add_message("old", "+255712345678", "in", "Mazungumzo ya zamani", now - 31*86400, "import")
             store.add_message("recent", "+255712345678", "in", "Mazungumzo ya karibuni", now - 2*86400, "import")
             combined = " ".join(x["content"] for x in AIEngine(None, store).messages_for("+255712345678"))
             self.assertNotIn("Mazungumzo ya zamani", combined)
