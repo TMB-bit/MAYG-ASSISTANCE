@@ -288,7 +288,7 @@ class BridgeClient:
         if not token: raise RuntimeError("Bridge token haijawekwa kwenye .env.")
         data=json.dumps(payload or {}).encode() if payload is not None else None
         req=urllib.request.Request(self.cfg.bridge_url+path,data=data,method=method,
-          headers={"Authorization":f"Bearer {token}","Content-Type":"application/json","X-Device-ID":self.cfg.bridge_device_id})
+          headers={"Authorization":f"Bearer {token}","Content-Type":"application/json","X-Device-ID":self.cfg.bridge_device_id,"User-Agent":"MAYG-Termux/1.0","Accept":"application/json"})
         try:
             with urllib.request.urlopen(req,timeout=self.cfg.request_timeout) as r:
                 value=json.loads(r.read().decode()); return value if isinstance(value,dict) else {}
