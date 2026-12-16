@@ -333,6 +333,11 @@ class AIEngine:
             {"role":"system","content":"Wewe ni MAYG AI Playground. Jibu swali la mtumiaji kwa lugha aliyotumia. Hili ni jaribio tu; usitume SMS wala kudai umefanya vitendo."},
             {"role":"user","content":prompt}],timeout=min(self.cfg.request_timeout,20))
         if not safe_ai_reply(answer): raise RuntimeError("Jibu limezuiwa na ukaguzi wa usalama.")
+        try: tested=json.loads(self.store.get("tested_free_models","[]"))
+        except (ValueError,TypeError): tested=[]
+        tested=[x for x in tested if not (x.get("base")==item["base"] and x.get("model")==item["model"])]
+        tested.append({"base":item["base"],"model":item["model"],"provider":item["provider"],"ok":True,"tested_at":time.time()})
+        self.store.set("tested_free_models",json.dumps(tested))
         return {"ok":True,"answer":answer,"model":item["model"],"provider":item["provider"],"base":item["base"]}
 
     def test_all(self,prompt,limit=25):
@@ -347,9 +352,10 @@ class AIEngine:
                     {"role":"system","content":"Wewe ni MAYG AI Playground. Jibu swali la mtumiaji kwa lugha aliyotumia. Hili ni jaribio tu; usitume SMS wala kudai umefanya vitendo."},
                     {"role":"user","content":prompt}],timeout=min(self.cfg.request_timeout,12))
                 if not safe_ai_reply(answer): raise RuntimeError("Jibu limezuiwa na ukaguzi wa usalama.")
-                results.append({"model":item["model"],"provider":item["provider"],"base":item["base"],"ok":True,"answer":answer[:500]})
+                results.append({"model":item["model"],"provider":item["provider"],"base":item["base"],"ok":True,"answer":answer[:220]})
             except Exception as exc:
-                results.append({"model":item["model"],"provider":item["provider"],"base":item["base"],"ok":False,"error":str(exc)[:180]})
+                results.append({"model":item["model"],"provider":item["provider"],"base":item["base"],"ok":False,"error":str(exc)[:120]})
+        self.store.set("tested_free_models",json.dumps([{"base":x["base"],"model":x["model"],"provider":x["provider"],"ok":x["ok"],"tested_at":time.time()} for x in results]))
         return {"tested":len(results),"available":len(candidates),"truncated":len(candidates)>len(results),"results":results}
 
     def test_one(self,backup=False):
@@ -782,6 +788,7 @@ class MAYGBot:
         self.bridge.cfg=fresh
         self.store.set("free_model_candidates","{}")
         self.store.set("active_free_model","")
+        self.store.set("tested_free_models","[]")
 
     def _masked_key(self,key):
         key=str(key or "")
@@ -872,7 +879,10 @@ class MAYGBot:
                 elif kind=="ai_models_list":
                     candidates=self.ai.discover_models(force=True)
                     active=self.store.get("active_free_model","")
-                    result=json.dumps({"available":len(candidates),"models":[{"model":x["model"],"provider":x["provider"],"base":x["base"],"selected":(x["base"]+"|"+x["model"])==active} for x in candidates]},ensure_ascii=False); ok=True
+                    try: tested=json.loads(self.store.get("tested_free_models","[]"))
+                    except (ValueError,TypeError): tested=[]
+                    tested_ids={(x.get("base"),x.get("model")) for x in tested if x.get("ok") and time.time()-float(x.get("tested_at",0))<86400}
+                    result=json.dumps({"available":len(candidates),"models":[{"model":x["model"],"provider":x["provider"],"base":x["base"],"selected":(x["base"]+"|"+x["model"])==active,"tested":(x["base"],x["model"]) in tested_ids} for x in candidates]},ensure_ascii=False); ok=True
                 elif kind=="ai_model_test":
                     tested=self.ai.test_model(str(p.get("prompt","")),str(p.get("model","")),str(p.get("base","")))
                     result=json.dumps(tested,ensure_ascii=False); ok=True
@@ -884,6 +894,10 @@ class MAYGBot:
                     candidates=self.ai.discover_models(force=True)
                     item=next((x for x in candidates if x["base"]==base and x["model"]==model),None)
                     if not item: raise ValueError("Modeli haipo tena kwenye orodha ya modeli za bure.")
+                    try: tested=json.loads(self.store.get("tested_free_models","[]"))
+                    except (ValueError,TypeError): tested=[]
+                    if not any(x.get("base")==base and x.get("model")==model and x.get("ok") and time.time()-float(x.get("tested_at",0))<86400 for x in tested):
+                        raise ValueError("Jaribu modeli hii kwanza. Modeli zisizofaulu haziwezi kuchaguliwa.")
                     self.store.set("active_free_model",base+"|"+model)
                     result=json.dumps({"selected":True,"model":model,"provider":item["provider"]},ensure_ascii=False); ok=True
                 elif kind=="ai_test":
