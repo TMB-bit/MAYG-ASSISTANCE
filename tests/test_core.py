@@ -22,12 +22,14 @@ class CoreTests(unittest.TestCase):
     def test_number(self):
         self.assertEqual(normalize_number("00 255 712-345-678"),"+255712345678")
 
-if __name__=="__main__": unittest.main()
 
     def test_owner_command_sms_is_deduplicated(self):
         from mayg.core import Config, MAYGBot
         with tempfile.TemporaryDirectory() as d:
-            cfg=Config("",d+"/db.sqlite3",5,100,"","","","","","","","+255700000000","device-token","enroll-secret",35)
+            cfg=Config(owner_phone="",db_path=d+"/db.sqlite3",poll_seconds=5,sms_batch_size=100,
+                ai_primary_url="",ai_primary_key="",ai_primary_model="",ai_backup_url="",
+                ai_backup_key="",ai_backup_model="",bridge_url="",bridge_device_id="mayg-test",
+                bridge_device_token="device-token",bridge_enrollment_secret="enroll-secret",request_timeout=35)
             bot=MAYGBot(cfg)
             bot.store.set("owner_phone","+255700000000")
             bot.store.set("owner_verified","1")
@@ -49,3 +51,6 @@ if __name__=="__main__": unittest.main()
             self.assertEqual(len(user_messages),1)
             self.assertIn("Habari?",user_messages[0]["content"])
             s.close()
+
+
+if __name__=="__main__": unittest.main()
