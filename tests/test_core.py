@@ -353,6 +353,25 @@ class CoreTests(unittest.TestCase):
             self.assertNotIn("Martin halisi", other_context)
             store.close()
 
+    def test_chat_rejects_null_model_content_instead_of_string_none(self):
+        from unittest.mock import patch
+        from mayg.core import AIEngine, Config
+        import json
+        from io import BytesIO
+        class Response:
+            def __enter__(self): return self
+            def __exit__(self,*args): return False
+            def read(self): return json.dumps({"choices":[{"message":{"content":None}}]}).encode()
+        with tempfile.TemporaryDirectory() as d:
+            cfg=Config(owner_phone="",db_path=d+"/db.sqlite3",poll_seconds=5,sms_batch_size=100,
+                ai_primary_url="https://provider.example/v1",ai_primary_key="secret",ai_primary_model="",
+                ai_backup_url="",ai_backup_key="",ai_backup_model="",bridge_url="",bridge_device_id="device",
+                bridge_device_token="",bridge_enrollment_secret="",request_timeout=35)
+            engine=AIEngine(cfg,Store(cfg.db_path))
+            with patch("urllib.request.urlopen",return_value=Response()):
+                with self.assertRaisesRegex(RuntimeError,"content=null"):
+                    engine._chat(cfg.ai_primary_url,"secret","free/test",[{"role":"user","content":"Hi"}])
+
     def test_ai_health_tracks_success_and_failure(self):
         with tempfile.TemporaryDirectory() as d:
             store = Store(d + "/db.sqlite3")
