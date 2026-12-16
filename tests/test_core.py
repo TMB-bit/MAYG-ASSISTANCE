@@ -1,64 +1,132 @@
 import tempfile
 import unittest
+
 from mayg.core import Store, is_sensitive_text, safe_ai_reply, normalize_number, parse_sms
+
 
 class CoreTests(unittest.TestCase):
     def test_backup_only_ai_configuration_is_ready(self):
         from mayg.core import Config
-        cfg=Config(owner_phone="",db_path=":memory:",poll_seconds=5,sms_batch_size=100,
-            ai_primary_url="",ai_primary_key="",ai_primary_model="",ai_backup_url="https://backup.example",
-            ai_backup_key="key",ai_backup_model="model",bridge_url="",bridge_device_id="device",
-            bridge_device_token="",bridge_enrollment_secret="",request_timeout=35)
+        cfg = Config(
+            owner_phone="",
+            db_path=":memory:",
+            poll_seconds=5,
+            sms_batch_size=100,
+            ai_primary_url="",
+            ai_primary_key="",
+            ai_primary_model="",
+            ai_backup_url="https://backup.example",
+            ai_backup_key="key",
+            ai_backup_model="model",
+            bridge_url="",
+            bridge_device_id="device",
+            bridge_device_token="",
+            bridge_enrollment_secret="",
+            request_timeout=35,
+        )
         self.assertTrue(cfg.ai_ready())
 
     def test_default_owner_mode(self):
         with tempfile.TemporaryDirectory() as d:
-            s=Store(d+"/db.sqlite3"); self.assertEqual(s.get_conversation("+255712345678")["mode"],"owner"); s.close()
+            store = Store(d + "/db.sqlite3")
+            self.assertEqual(store.get_conversation("+255712345678")["mode"], "owner")
+            store.close()
+
     def test_delegation_persists(self):
         with tempfile.TemporaryDirectory() as d:
-            s=Store(d+"/db.sqlite3"); s.save_conversation("+255712345678",mode="bot",session_started=1,last_activity=2,pending_due=None,pending_kind=None)
-            self.assertEqual(s.get_conversation("+255712345678")["mode"],"bot"); s.close()
-    def test_sensitive_filter(self):
-        self.assertTrue(is_sensitive_text("Tuma OTP yako")); self.assertTrue(is_sensitive_text("CRDB mobile banking"))
-        self.assertFalse(is_sensitive_text("Habari za leo?"))
-    def test_reply_filter(self):
-        self.assertFalse(safe_ai_reply("OTP: 123456")); self.assertTrue(safe_ai_reply("Nipo njiani, nitakujibu."))
-    def test_parse_sms(self):
-        m=parse_sms({"_id":12,"number":"+255 712 345 678","body":"Habari","type":"inbox","date":1700000000000})
-        self.assertEqual(m["id"],"termux:12"); self.assertEqual(m["direction"],"in")
-        self.assertEqual(m["number"],"+255712345678")
-    def test_number(self):
-        self.assertEqual(normalize_number("00 255 712-345-678"),"+255712345678")
+            store = Store(d + "/db.sqlite3")
+            store.save_conversation(
+                "+255712345678",
+                mode="bot",
+                session_started=1,
+                last_activity=2,
+                pending_due=None,
+                pending_kind=None,
+            )
+            self.assertEqual(store.get_conversation("+255712345678")["mode"], "bot")
+            store.close()
 
+    def test_sensitive_filter(self):
+        self.assertTrue(is_sensitive_text("Tuma OTP yako"))
+        self.assertTrue(is_sensitive_text("CRDB mobile banking"))
+        self.assertFalse(is_sensitive_text("Habari za leo?"))
+
+    def test_reply_filter(self):
+        self.assertFalse(safe_ai_reply("OTP: 123456"))
+        self.assertTrue(safe_ai_reply("Nipo njiani, nitakujibu."))
+
+    def test_parse_sms(self):
+        message = parse_sms({
+            "_id": 12,
+            "number": "+255 712 345 678",
+            "body": "Habari",
+            "type": "inbox",
+            "date": 1700000000000,
+        })
+        self.assertEqual(message["id"], "termux:12")
+        self.assertEqual(message["direction"], "in")
+        self.assertEqual(message["number"], "+255712345678")
+
+    def test_number(self):
+        self.assertEqual(normalize_number("00 255 712-345-678"), "+255712345678")
 
     def test_owner_command_sms_is_deduplicated(self):
         from mayg.core import Config, MAYGBot
+
         with tempfile.TemporaryDirectory() as d:
-            cfg=Config(owner_phone="",db_path=d+"/db.sqlite3",poll_seconds=5,sms_batch_size=100,
-                ai_primary_url="",ai_primary_key="",ai_primary_model="",ai_backup_url="",
-                ai_backup_key="",ai_backup_model="",bridge_url="",bridge_device_id="mayg-test",
-                bridge_device_token="device-token",bridge_enrollment_secret="enroll-secret",request_timeout=35)
-            bot=MAYGBot(cfg)
-            bot.store.set("owner_phone","+255700000000")
-            bot.store.set("owner_verified","1")
-            calls=[]
-            bot._handle_owner=lambda body: calls.append(body)
-            raw={"_id":999,"number":"+255700000000","body":".simama","type":"inbox","date":1700000000000}
+            cfg = Config(
+                owner_phone="",
+                db_path=d + "/db.sqlite3",
+                poll_seconds=5,
+                sms_batch_size=100,
+                ai_primary_url="",
+                ai_primary_key="",
+                ai_primary_model="",
+                ai_backup_url="",
+                ai_backup_key="",
+                ai_backup_model="",
+                bridge_url="",
+                bridge_device_id="mayg-test",
+                bridge_device_token="device-token",
+                bridge_enrollment_secret="enroll-secret",
+                request_timeout=35,
+            )
+            bot = MAYGBot(cfg)
+            bot.store.set("owner_phone", "+255700000000")
+            bot.store.set("owner_verified", "1")
+            calls = []
+            bot._handle_owner = lambda body: calls.append(body)
+            raw = {
+                "_id": 999,
+                "number": "+255700000000",
+                "body": ".simama",
+                "type": "inbox",
+                "date": 1700000000000,
+            }
             bot._process_sms(raw)
             bot._process_sms(raw)
-            self.assertEqual(calls,[".simama"])
+            self.assertEqual(calls, [".simama"])
             bot.store.close()
 
     def test_ai_context_does_not_duplicate_triggering_sms(self):
         from mayg.core import AIEngine
+
         with tempfile.TemporaryDirectory() as d:
-            s=Store(d+"/db.sqlite3")
-            s.add_message("in-1","+255712345678","in","Habari?",1700000000,"contact")
-            messages=AIEngine(None,s).messages_for("+255712345678","Habari?")
-            user_messages=[m for m in messages if m["role"]=="user"]
-            self.assertEqual(len(user_messages),1)
-            self.assertIn("Habari?",user_messages[0]["content"])
-            s.close()
+            store = Store(d + "/db.sqlite3")
+            store.add_message(
+                "in-1",
+                "+255712345678",
+                "in",
+                "Habari?",
+                1700000000,
+                "contact",
+            )
+            messages = AIEngine(None, store).messages_for("+255712345678", "Habari?")
+            user_messages = [message for message in messages if message["role"] == "user"]
+            self.assertEqual(len(user_messages), 1)
+            self.assertIn("Habari?", user_messages[0]["content"])
+            store.close()
 
 
-if __name__=="__main__": unittest.main()
+if __name__ == "__main__":
+    unittest.main()
