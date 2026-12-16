@@ -416,5 +416,72 @@ class CoreTests(unittest.TestCase):
             self.assertIn("amethibitishwa", replies[-1])
             bot.store.close()
 
+
+    def test_ai_model_test_records_successful_provider_model(self):
+        from mayg.core import AIEngine, Config
+        with tempfile.TemporaryDirectory() as d:
+            cfg=Config(owner_phone="",db_path=d+"/db.sqlite3",poll_seconds=5,sms_batch_size=100,
+                ai_primary_url="https://provider.example/v1",ai_primary_key="secret",ai_primary_model="",
+                ai_backup_url="",ai_backup_key="",ai_backup_model="",bridge_url="",bridge_device_id="device",
+                bridge_device_token="",bridge_enrollment_secret="",request_timeout=35)
+            store=Store(cfg.db_path); engine=AIEngine(cfg,store)
+            engine.discover_models=lambda force=False:[{"base":cfg.ai_primary_url,"key":"secret","model":"free/test","provider":"primary"}]
+            engine._chat=lambda base,key,model,messages,timeout=None:"Jibu la majaribio."
+            result=engine.test_model("Habari","free/test",cfg.ai_primary_url)
+            self.assertTrue(result["ok"])
+            saved=__import__("json").loads(store.get("tested_free_models","[]"))
+            self.assertEqual(saved[0]["model"],"free/test")
+            self.assertTrue(saved[0]["ok"])
+            store.close()
+
+    def test_ai_test_all_supports_batches_and_keeps_prior_results(self):
+        from mayg.core import AIEngine, Config
+        with tempfile.TemporaryDirectory() as d:
+            cfg=Config(owner_phone="",db_path=d+"/db.sqlite3",poll_seconds=5,sms_batch_size=100,
+                ai_primary_url="https://provider.example/v1",ai_primary_key="secret",ai_primary_model="",
+                ai_backup_url="",ai_backup_key="",ai_backup_model="",bridge_url="",bridge_device_id="device",
+                bridge_device_token="",bridge_enrollment_secret="",request_timeout=35)
+            store=Store(cfg.db_path); engine=AIEngine(cfg,store)
+            engine.discover_models=lambda force=False:[
+                {"base":cfg.ai_primary_url,"key":"secret","model":"free/one","provider":"primary"},
+                {"base":cfg.ai_primary_url,"key":"secret","model":"free/two","provider":"primary"},
+                {"base":cfg.ai_primary_url,"key":"secret","model":"free/three","provider":"primary"}]
+            engine._chat=lambda base,key,model,messages,timeout=None:"Jibu fupi."
+            first=engine.test_all("Eleza MAYG",2,0)
+            second=engine.test_all("Eleza MAYG",2,first["next_offset"])
+            self.assertEqual(first["tested"],2)
+            self.assertEqual(first["next_offset"],2)
+            self.assertIsNone(second["next_offset"])
+            saved=__import__("json").loads(store.get("tested_free_models","[]"))
+            self.assertEqual(len(saved),3)
+            self.assertTrue(all(x["ok"] for x in saved))
+            store.close()
+
+    def test_model_selection_is_rejected_until_model_passes_test(self):
+        from mayg.core import Config, MAYGBot
+        import json
+        with tempfile.TemporaryDirectory() as d:
+            cfg=Config(owner_phone="",db_path=d+"/db.sqlite3",poll_seconds=5,sms_batch_size=100,
+                ai_primary_url="https://provider.example/v1",ai_primary_key="secret",ai_primary_model="",
+                ai_backup_url="",ai_backup_key="",ai_backup_model="",bridge_url="",
+                bridge_device_id="device",bridge_device_token="",bridge_enrollment_secret="",request_timeout=35)
+            bot=MAYGBot(cfg)
+            candidate={"base":cfg.ai_primary_url,"key":"secret","model":"free/model","provider":"primary"}
+            bot.ai.discover_models=lambda force=False:[candidate]
+            queue=[{"id":"select-1","kind":"ai_model_select","payload":{"base":cfg.ai_primary_url,"model":"free/model"}}]
+            results=[]
+            bot.bridge.poll=lambda:queue
+            bot.bridge.ack=lambda cid,success,message="":results.append((success,message))
+            bot._bridge_commands()
+            self.assertFalse(results[-1][0])
+            self.assertIn("Jaribu modeli hii kwanza",results[-1][1])
+            bot.store.set("tested_free_models",json.dumps([{"base":cfg.ai_primary_url,"model":"free/model","ok":True,"tested_at":__import__("time").time()}]))
+            results.clear()
+            bot._bridge_commands()
+            self.assertTrue(results[-1][0])
+            self.assertEqual(bot.store.get("active_free_model"),cfg.ai_primary_url+"|free/model")
+            bot.store.close()
+
+
 if __name__ == "__main__":
     unittest.main()
