@@ -431,7 +431,7 @@ class MAYGBot:
             return
         if not command.startswith("."): return
         low=command.lower()
-        owner_only=low==".env" or low.startswith(".env ") or low.startswith(".mmiliki ") or low.startswith(".owner ") or low==".dashboard token futa"
+        owner_only=low==".env" or low.startswith(".env ") or low.startswith(".mmiliki badilisha") or low.startswith(".mmiliki thibitisha") or low.startswith(".owner ") or low==".dashboard token futa"
         if role=="assistant" and owner_only:
             self.reply_owner("Ruhusa imekataliwa: amri hii ni ya mmiliki mkuu pekee."); return
         if low in {".msaada",".help"}: self.reply_owner(self._help_text()); return
@@ -461,8 +461,13 @@ class MAYGBot:
             self.store.set("free_model_candidates","{}"); self.reply_owner("Cache ya modeli imefutwa."); return
         if low in {".env",".env hali"}:
             self.reply_owner(f"ENV status: owner={'ipo' if self.store.get('owner_phone') else 'haipo'}; primary API={'ipo' if self.cfg.ai_primary_url and self.cfg.ai_primary_key else 'haipo'}; backup API={'ipo' if self.cfg.ai_backup_url and self.cfg.ai_backup_key else 'haipo'}; Bridge={'ipo' if self.cfg.bridge_url else 'haipo'}; secrets hazionyeshwi."); return
+        if low==".env test":
+            self.reply_owner(f"ENV test: AI={'sawa' if self.cfg.ai_ready() else 'haipo'}; Bridge={'sawa' if self.cfg.bridge_ready() else 'haipo'}; Enrollment secret={'ipo' if self.cfg.bridge_enrollment_secret else 'haipo'}. Hakuna siri iliyoonyeshwa."); return
+        if low==".env reset-models":
+            self.store.set("free_model_candidates","{}"); self.store.set("active_model","")
+            self.reply_owner("Orodha ya modeli itagunduliwa upya kwenye jaribio linalofuata."); return
         if low.startswith(".env "):
-            self.reply_owner("ENV hubadilishwa ndani ya Termux pekee. Usitume API keys, tokens au siri kwa SMS. Tumia usanidi salama wa ndani ya kifaa."); return
+            self.reply_owner("Mabadiliko ya ENV hufanywa ndani ya Termux pekee. Usitume API keys, tokens au siri kwa SMS. Fungua .env kwa mmiliki kwenye kifaa."); return
         if low==".sms hali":
             n=self.store.db.execute("SELECT COUNT(*) n FROM messages").fetchone()["n"]
             self.reply_owner(f"SMS zilizohifadhiwa: {n}; contacts: {self.store.db.execute('SELECT COUNT(*) n FROM contacts').fetchone()['n']}."); return
