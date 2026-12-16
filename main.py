@@ -40,7 +40,7 @@ def _write_env_values(values):
     lines = ["# MAYG configuration; keep this file private."]
     lines.extend(f"{key}={value}" for key, value in values.items())
     path = Path(".env")
-    path.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     try:
         path.chmod(0o600)
     except OSError:
@@ -74,7 +74,7 @@ def configure_env():
         if value and not _valid_https_url(value):
             print("URL lazima ianze na https://.")
             return 1
-    if env_key == "MAYG_OWNER_PHONE" and not __import__("re").fullmatch(r"\\+[1-9][0-9]{7,14}", value):
+    if env_key == "MAYG_OWNER_PHONE" and not __import__("re").fullmatch(r"\+[1-9][0-9]{7,14}", value):
         print("Tumia namba ya kimataifa, mfano +2557XXXXXXXX.")
         return 1
     if env_key == "MAYG_REQUEST_TIMEOUT":
