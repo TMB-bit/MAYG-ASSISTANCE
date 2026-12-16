@@ -1,5 +1,6 @@
 from __future__ import annotations
 import hashlib, json, os, re, secrets, shlex, sqlite3, subprocess, time, urllib.error, urllib.request, uuid
+from urllib.parse import urlparse
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -223,13 +224,13 @@ class AIEngine:
         self.store.set(cache_key,json.dumps({"checked_at":time.time(),"models":safe_cache}))
         return candidates
 
-    def _chat(self,base,key,model,messages):
+    def _chat(self,base,key,model,messages,timeout=None):
         if not(base and key and model): raise RuntimeError("API au modeli haijasanidiwa kikamilifu.")
         request=urllib.request.Request(base.rstrip("/")+"/chat/completions",
             data=json.dumps({"model":model,"messages":messages,"temperature":0.65,"max_tokens":220}).encode(),
             headers={"Authorization":f"Bearer {key}","Content-Type":"application/json"},method="POST")
         try:
-            with urllib.request.urlopen(request,timeout=self.cfg.request_timeout) as r: data=json.loads(r.read().decode())
+            with urllib.request.urlopen(request,timeout=timeout or self.cfg.request_timeout) as r: data=json.loads(r.read().decode())
         except urllib.error.HTTPError as e: raise RuntimeError(f"AI HTTP {e.code}: {e.read().decode('utf-8','replace')[:240]}") from e
         except (urllib.error.URLError,TimeoutError,json.JSONDecodeError) as e: raise RuntimeError(f"AI haipatikani: {e}") from e
         try: answer=data["choices"][0]["message"]["content"]
@@ -321,6 +322,36 @@ class AIEngine:
         self.store.set("last_ai_error"," | ".join(errors)[:1000])
         raise RuntimeError("Jaribio la AI limeshindwa. "+" | ".join(errors[:3]))
 
+    def test_model(self,prompt,model,base=""):
+        prompt=str(prompt or "").strip()
+        if not prompt or len(prompt)>2000: raise ValueError("Andika swali lisilozidi herufi 2000.")
+        if is_sensitive_text(prompt): raise ValueError("Usiweke OTP, PIN, password au taarifa za kifedha.")
+        candidates=self.discover_models(force=True)
+        item=next((x for x in candidates if x["model"]==model and (not base or x["base"]==base)),None)
+        if not item: raise ValueError("Modeli haipo kwenye orodha ya free models iliyogunduliwa.")
+        answer=self._chat(item["base"],item["key"],item["model"],[
+            {"role":"system","content":"Wewe ni MAYG AI Playground. Jibu swali la mtumiaji kwa lugha aliyotumia. Hili ni jaribio tu; usitume SMS wala kudai umefanya vitendo."},
+            {"role":"user","content":prompt}],timeout=min(self.cfg.request_timeout,20))
+        if not safe_ai_reply(answer): raise RuntimeError("Jibu limezuiwa na ukaguzi wa usalama.")
+        return {"ok":True,"answer":answer,"model":item["model"],"provider":item["provider"],"base":item["base"]}
+
+    def test_all(self,prompt,limit=25):
+        prompt=str(prompt or "").strip()
+        if not prompt or len(prompt)>2000: raise ValueError("Andika swali lisilozidi herufi 2000.")
+        if is_sensitive_text(prompt): raise ValueError("Usiweke OTP, PIN, password au taarifa za kifedha.")
+        candidates=self.discover_models(force=True)
+        results=[]
+        for item in candidates[:max(1,min(25,int(limit)))]:
+            try:
+                answer=self._chat(item["base"],item["key"],item["model"],[
+                    {"role":"system","content":"Wewe ni MAYG AI Playground. Jibu swali la mtumiaji kwa lugha aliyotumia. Hili ni jaribio tu; usitume SMS wala kudai umefanya vitendo."},
+                    {"role":"user","content":prompt}],timeout=min(self.cfg.request_timeout,12))
+                if not safe_ai_reply(answer): raise RuntimeError("Jibu limezuiwa na ukaguzi wa usalama.")
+                results.append({"model":item["model"],"provider":item["provider"],"base":item["base"],"ok":True,"answer":answer[:500]})
+            except Exception as exc:
+                results.append({"model":item["model"],"provider":item["provider"],"base":item["base"],"ok":False,"error":str(exc)[:180]})
+        return {"tested":len(results),"available":len(candidates),"truncated":len(candidates)>len(results),"results":results}
+
     def test_one(self,backup=False):
         candidates=self.discover_models(force=True)
         candidates=[x for x in candidates if x["provider"]==("backup" if backup else "primary")]
@@ -367,7 +398,7 @@ class BridgeClient:
         return x if isinstance(x,list) else []
     def ack(self,cid,success,message=""):
         if self.cfg.bridge_ready():
-            try: self.request("POST","/api/device/result",{"command_id":cid,"success":success,"message":message[:250]})
+            try: self.request("POST","/api/device/result",{"command_id":cid,"success":success,"message":message[:12000]})
             except Exception: pass
     def add_web_token(self,token,label,role,days):
         self.request("POST","/api/device/tokens",{"token":token,"label":label,"role":role,"days":days})
@@ -727,6 +758,42 @@ class MAYGBot:
             last=self.store.latest_message(c["number"])
             body=last["body"] if last and last["direction"]=="in" else None
             self._send_ai(c["number"],body)
+    def _save_ai_env(self,updates):
+        path=Path(".env")
+        values={}
+        if path.exists():
+            for raw in path.read_text(encoding="utf-8").splitlines():
+                line=raw.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    key,value=line.split("=",1)
+                    values[key.strip()]=value.strip().strip('"').strip("'")
+        for key,value in updates.items():
+            if "\n" in str(value) or "\r" in str(value):
+                raise ValueError("Thamani ya ENV haiwezi kuwa na mstari mpya.")
+            values[key]=str(value)
+        path.write_text("# MAYG configuration; keep this file private.\n"+"\n".join(f"{k}={v}" for k,v in values.items())+"\n",encoding="utf-8")
+        try: path.chmod(0o600)
+        except OSError: print("ONYO: Haikuwezekana kuweka ruhusa 600 kwenye .env.")
+        for key,value in updates.items(): os.environ[key]=str(value)
+        fresh=Config.from_env()
+        if not fresh.ai_ready(): raise RuntimeError("Lazima angalau provider mmoja awe na API URL na API key.")
+        self.cfg=fresh
+        self.ai.cfg=fresh
+        self.bridge.cfg=fresh
+        self.store.set("free_model_candidates","{}")
+        self.store.set("active_free_model","")
+
+    def _masked_key(self,key):
+        key=str(key or "")
+        if not key: return ""
+        return (key[:4]+"••••••••"+key[-4:]) if len(key)>8 else "••••••••"
+
+    def _ai_config_snapshot(self):
+        return {
+            "primary":{"base_url":self.cfg.ai_primary_url,"has_key":bool(self.cfg.ai_primary_key),"masked_key":self._masked_key(self.cfg.ai_primary_key)},
+            "backup":{"base_url":self.cfg.ai_backup_url,"has_key":bool(self.cfg.ai_backup_key),"masked_key":self._masked_key(self.cfg.ai_backup_key)}
+        }
+
     def _bridge_commands(self):
         try: commands=self.bridge.poll()
         except Exception as e: print(f"Bridge poll: {e}"); return
@@ -770,6 +837,55 @@ class MAYGBot:
                     try: self._handle_owner_command(text_command,role="assistant")
                     finally: self._dashboard_capture=None
                     ok=True; result="\\n".join(captured) or "Amri imepokelewa; hakuna ujumbe wa matokeo."
+                elif kind=="ai_config_get":
+                    result=json.dumps(self._ai_config_snapshot(),ensure_ascii=False); ok=True
+                elif kind=="ai_config_reveal":
+                    slot=str(p.get("slot","primary"))
+                    if slot not in ("primary","backup"): raise ValueError("Provider si sahihi.")
+                    secret=self.cfg.ai_primary_key if slot=="primary" else self.cfg.ai_backup_key
+                    if not secret: raise RuntimeError("Hakuna API key iliyohifadhiwa kwa provider hii.")
+                    result=secret; ok=True
+                elif kind=="ai_config_update":
+                    slot=str(p.get("slot","primary"))
+                    if slot not in ("primary","backup"): raise ValueError("Provider si sahihi.")
+                    base=str(p.get("base_url","")).strip().rstrip("/")
+                    key=str(p.get("api_key","")).strip()
+                    remove=bool(p.get("remove",False))
+                    if remove and slot=="primary": raise ValueError("Provider kuu haiwezi kuondolewa; weka provider akiba kwanza.")
+                    if remove:
+                        updates={"AI_BACKUP_BASE_URL":"","AI_BACKUP_API_KEY":"","AI_BACKUP_MODEL":""}
+                    else:
+                        current_base=self.cfg.ai_primary_url if slot=="primary" else self.cfg.ai_backup_url
+                        current_key=self.cfg.ai_primary_key if slot=="primary" else self.cfg.ai_backup_key
+                        base=base or current_base
+                        parsed=urlparse(base)
+                        if not base or parsed.scheme!="https" or not parsed.netloc:
+                            raise ValueError("API URL lazima iwe HTTPS halali.")
+                        if key and (len(key)>1000 or "\n" in key or "\r" in key):
+                            raise ValueError("API key si sahihi.")
+                        key=key or current_key
+                        if not key: raise ValueError("API key inahitajika kwa provider mpya.")
+                        prefix="AI_PRIMARY" if slot=="primary" else "AI_BACKUP"
+                        updates={prefix+"_BASE_URL":base,prefix+"_API_KEY":key,prefix+"_MODEL":""}
+                    self._save_ai_env(updates)
+                    result=json.dumps({"saved":True,"config":self._ai_config_snapshot()},ensure_ascii=False); ok=True
+                elif kind=="ai_models_list":
+                    candidates=self.ai.discover_models(force=True)
+                    active=self.store.get("active_free_model","")
+                    result=json.dumps({"available":len(candidates),"models":[{"model":x["model"],"provider":x["provider"],"base":x["base"],"selected":(x["base"]+"|"+x["model"])==active} for x in candidates]},ensure_ascii=False); ok=True
+                elif kind=="ai_model_test":
+                    tested=self.ai.test_model(str(p.get("prompt","")),str(p.get("model","")),str(p.get("base","")))
+                    result=json.dumps(tested,ensure_ascii=False); ok=True
+                elif kind=="ai_models_test_all":
+                    tested=self.ai.test_all(str(p.get("prompt","")),25)
+                    result=json.dumps(tested,ensure_ascii=False); ok=True
+                elif kind=="ai_model_select":
+                    base=str(p.get("base","")); model=str(p.get("model",""))
+                    candidates=self.ai.discover_models(force=True)
+                    item=next((x for x in candidates if x["base"]==base and x["model"]==model),None)
+                    if not item: raise ValueError("Modeli haipo tena kwenye orodha ya modeli za bure.")
+                    self.store.set("active_free_model",base+"|"+model)
+                    result=json.dumps({"selected":True,"model":model,"provider":item["provider"]},ensure_ascii=False); ok=True
                 elif kind=="ai_test":
                     prompt=str(p.get("prompt","")).strip()
                     tested=self.ai.test_prompt(prompt)
