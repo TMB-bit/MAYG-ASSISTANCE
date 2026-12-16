@@ -63,6 +63,7 @@ def configure_env():
     print("\\n=== MAYG ENV salama ===")
     for key, (env_key, label, secret) in fields.items():
         print(f"{key}. {label}")
+    print("9. Badili mmiliki (uthibitisho mpya)")
     choice = input("Chagua namba ya sehemu ya kubadili: ").strip()
     if choice == "9":
         return change_owner()
