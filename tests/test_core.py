@@ -3,6 +3,14 @@ import unittest
 from mayg.core import Store, is_sensitive_text, safe_ai_reply, normalize_number, parse_sms
 
 class CoreTests(unittest.TestCase):
+    def test_backup_only_ai_configuration_is_ready(self):
+        from mayg.core import Config
+        cfg=Config(owner_phone="",db_path=":memory:",poll_seconds=5,sms_batch_size=100,
+            ai_primary_url="",ai_primary_key="",ai_primary_model="",ai_backup_url="https://backup.example",
+            ai_backup_key="key",ai_backup_model="model",bridge_url="",bridge_device_id="device",
+            bridge_device_token="",bridge_enrollment_secret="",request_timeout=35)
+        self.assertTrue(cfg.ai_ready())
+
     def test_default_owner_mode(self):
         with tempfile.TemporaryDirectory() as d:
             s=Store(d+"/db.sqlite3"); self.assertEqual(s.get_conversation("+255712345678")["mode"],"owner"); s.close()
