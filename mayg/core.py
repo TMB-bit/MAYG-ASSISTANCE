@@ -131,6 +131,7 @@ class Store:
             total_latency_ms=total_latency_ms+excluded.total_latency_ms,
             last_success=COALESCE(excluded.last_success,last_success),last_error=excluded.last_error""",
             (base,model,int(bool(ok)),int(not ok),int(latency_ms),time.time() if ok else None,str(error)[:180]))
+        self.db.execute("DELETE FROM ai_logs WHERE created_at<?",(time.time()-90*86400,))
         self.db.commit()
     def ai_health(self):
         rows=self.db.execute("SELECT model,provider,ok,latency_ms,error,created_at FROM ai_logs ORDER BY id DESC LIMIT 20").fetchall()
