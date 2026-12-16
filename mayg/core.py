@@ -345,6 +345,10 @@ class BridgeClient:
             except Exception: pass
     def add_web_token(self,token,label,role,days):
         self.request("POST","/api/device/tokens",{"token":token,"label":label,"role":role,"days":days})
+    def list_web_tokens(self):
+        return self.request("GET","/api/device/tokens").get("tokens",[])
+    def revoke_web_token(self,user_id):
+        return self.request("POST","/api/device/tokens/revoke",{"user_id":user_id})
 
 class MAYGBot:
     def __init__(self,cfg):
@@ -431,7 +435,7 @@ class MAYGBot:
             return
         if not command.startswith("."): return
         low=command.lower()
-        owner_only=low==".env" or low.startswith(".env ") or low.startswith(".mmiliki badilisha") or low.startswith(".mmiliki thibitisha") or low.startswith(".owner ") or low==".dashboard token futa"
+        owner_only=low==".env" or low.startswith(".env ") or low.startswith(".mmiliki badilisha") or low.startswith(".mmiliki thibitisha") or low.startswith(".owner ") or low.startswith(".dashboard token futa")
         if role=="assistant" and owner_only:
             self.reply_owner("Ruhusa imekataliwa: amri hii ni ya mmiliki mkuu pekee."); return
         if low in {".msaada",".help"}: self.reply_owner(self._help_text()); return
@@ -550,8 +554,24 @@ class MAYGBot:
         if low==".dashboard hali": self.reply_owner("Dashboard: https://mayg-sms-bridge.pages.dev"); return
         if low.startswith(".dashboard token mpya "): self._create_token(command[len(".dashboard token mpya "):].strip()); return
         if low.startswith(".token mpya "): self._create_token(command[len(".token mpya "):].strip()); return
-        if low==".dashboard token orodha": self.reply_owner("Orodha ya token inahitaji endpoint ya listing kwenye Bridge; haipo kwenye API ya sasa."); return
-        if low==".dashboard token futa": self.reply_owner("Endpoint ya kufuta token haipo kwenye Bridge ya sasa; hakuna kilichofutwa."); return
+        if low in {".dashboard token orodha",".dashboard watumiaji"}:
+            try:
+                rows=self.bridge.list_web_tokens()
+                self.reply_owner("Token za dashboard: "+("; ".join(f"{x.get('label')} [{x.get('role')}] {'active' if x.get('active') else 'off'} ID={x.get('id')}" for x in rows[:12]) if rows else "hakuna."))
+            except Exception as e: self.reply_owner("Imeshindwa kupata token: "+str(e)[:160])
+            return
+        if low.startswith(".dashboard token futa "):
+            user_id=command[len(".dashboard token futa "):].strip()
+            if not re.fullmatch(r"[A-Za-z0-9-]{20,80}",user_id):
+                self.reply_owner("Matumizi: .dashboard token futa USER_ID (ID hupatikana kwa .dashboard token orodha)."); return
+            try:
+                self.bridge.revoke_web_token(user_id); self.reply_owner("Token imezimwa.")
+            except Exception as e: self.reply_owner("Token haikuzimwa: "+str(e)[:160])
+            return
+        if low==".dashboard token futa":
+            self.reply_owner("Matumizi: .dashboard token futa USER_ID"); return
+        if low==".dashboard ruhusa":
+            self.reply_owner("Manager: anaweza kutuma amri kwenye dashboard. Viewer: anaweza kusoma tu. Token huisha kulingana na muda uliowekwa."); return
         if low.startswith(".diagnostics"):
             section=low.replace(".diagnostics","").strip()
             if section in {"","ai"}: self.reply_owner(f"AI config={self.cfg.ai_ready()}; models={len(self.ai.discover_models())}; active={self.active()}; error={self.store.get('last_ai_error','hakuna')}."); return
