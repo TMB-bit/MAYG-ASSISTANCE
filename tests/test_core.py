@@ -128,5 +128,31 @@ class CoreTests(unittest.TestCase):
             store.close()
 
 
+    def test_free_model_parser_requires_explicit_zero_input_and_output_prices(self):
+        from mayg.ai_manager import parse_free_models
+        payload = {"data": [
+            {"id": "free-one", "pricing": {"prompt": "0", "completion": "0"}},
+            {"id": "paid", "pricing": {"prompt": "0.1", "completion": "0"}},
+            {"id": "unknown", "pricing": {"prompt": "0"}},
+            {"id": "missing-pricing"},
+        ]}
+        self.assertEqual(parse_free_models(payload), ["free-one"])
+
+    def test_free_model_parser_rejects_unverified_provider_metadata(self):
+        from mayg.ai_manager import parse_free_models
+        self.assertEqual(parse_free_models({"data": [{"id": "maybe-free"}]}), [])
+
+    def test_ai_ready_requires_api_credentials_but_not_fixed_model_id(self):
+        from mayg.core import Config
+        cfg = Config(
+            owner_phone="", db_path=":memory:", poll_seconds=5, sms_batch_size=100,
+            ai_primary_url="https://openrouter.ai/api/v1", ai_primary_key="secret",
+            ai_primary_model="", ai_backup_url="", ai_backup_key="", ai_backup_model="",
+            bridge_url="", bridge_device_id="device", bridge_device_token="",
+            bridge_enrollment_secret="", request_timeout=35,
+        )
+        self.assertTrue(cfg.ai_ready())
+
+
 if __name__ == "__main__":
     unittest.main()
