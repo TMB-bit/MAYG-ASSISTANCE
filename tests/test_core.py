@@ -341,6 +341,30 @@ class CoreTests(unittest.TestCase):
             store.close()
 
 
+    def test_ai_identity_uses_verified_owner_number_for_martin(self):
+        from mayg.core import AIEngine
+        with tempfile.TemporaryDirectory() as d:
+            store = Store(d + "/db.sqlite3")
+            store.set("owner_phone", "+255712345678")
+            store.set("owner_verified", "1")
+            owner_context = " ".join(x["content"] for x in AIEngine(None, store).messages_for("+255712345678"))
+            other_context = " ".join(x["content"] for x in AIEngine(None, store).messages_for("+255713333333"))
+            self.assertIn("Martin halisi", owner_context)
+            self.assertNotIn("Martin halisi", other_context)
+            store.close()
+
+    def test_ai_health_tracks_success_and_failure(self):
+        with tempfile.TemporaryDirectory() as d:
+            store = Store(d + "/db.sqlite3")
+            store.log_ai("+255712345678", "https://api.example", "free-model", "primary", True, 120)
+            store.log_ai("+255712345678", "https://api.example", "free-model", "primary", False, 400, "timeout")
+            health = store.ai_health()
+            self.assertEqual(health["total"], 2)
+            self.assertEqual(health["successes"], 1)
+            self.assertEqual(health["failures"], 1)
+            self.assertEqual(health["performance"][0]["avg_latency_ms"], 260)
+            store.close()
+
     def test_grouped_command_help_lists_domains_and_ai_commands(self):
         from mayg.core import Config, MAYGBot
         with tempfile.TemporaryDirectory() as d:
