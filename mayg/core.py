@@ -174,7 +174,10 @@ class AIEngine:
             saved=json.loads(self.store.get(cache_key,"{}"))
             if not force and time.time()-float(saved.get("checked_at",0)) < self.MODEL_CACHE_SECONDS:
                 cached=saved.get("models",[])
-                if cached: return cached
+                credentials={self.cfg.ai_primary_url:self.cfg.ai_primary_key,
+                             self.cfg.ai_backup_url:self.cfg.ai_backup_key}
+                return [dict(item,key=credentials.get(item.get("base"),""))
+                        for item in cached if credentials.get(item.get("base"))]
         except (ValueError,TypeError,AttributeError):
             pass
         candidates=[]
@@ -182,10 +185,11 @@ class AIEngine:
                                (self.cfg.ai_backup_url,self.cfg.ai_backup_key,"backup")):
             if not(base and key): continue
             for model in discover_free_models(base,key,self.cfg.request_timeout):
-                candidates.append({"base":base,"key":key,"model":model,"provider":label})
+                candidates.append({"base":base,"model":model,"provider":label,"key":key})
         unique={(x["base"],x["model"]):x for x in candidates}
         candidates=list(unique.values())
-        self.store.set(cache_key,json.dumps({"checked_at":time.time(),"models":candidates}))
+        safe_cache=[{k:v for k,v in item.items() if k!="key"} for item in candidates]
+        self.store.set(cache_key,json.dumps({"checked_at":time.time(),"models":safe_cache}))
         return candidates
 
     def _chat(self,base,key,model,messages):
