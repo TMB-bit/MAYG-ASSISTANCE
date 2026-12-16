@@ -340,5 +340,81 @@ class CoreTests(unittest.TestCase):
             self.assertIn("Mazungumzo ya karibuni", combined)
             store.close()
 
+
+    def test_grouped_command_help_lists_domains_and_ai_commands(self):
+        from mayg.core import Config, MAYGBot
+        with tempfile.TemporaryDirectory() as d:
+            cfg = Config(owner_phone="", db_path=d + "/db.sqlite3", poll_seconds=5,
+                sms_batch_size=100, ai_primary_url="", ai_primary_key="", ai_primary_model="",
+                ai_backup_url="", ai_backup_key="", ai_backup_model="", bridge_url="",
+                bridge_device_id="device", bridge_device_token="", bridge_enrollment_secret="",
+                request_timeout=35)
+            bot = MAYGBot(cfg)
+            bot.store.set("owner_verified", "1")
+            replies = []
+            bot.reply_owner = replies.append
+            bot._handle_owner_command(".msaada")
+            self.assertIn("diagnostics", replies[-1])
+            bot._handle_owner_command(".msaada ai")
+            self.assertIn(".ai jaribu", replies[-1])
+            bot.store.close()
+
+    def test_assistant_can_read_status_but_cannot_open_env(self):
+        from mayg.core import Config, MAYGBot
+        with tempfile.TemporaryDirectory() as d:
+            cfg = Config(owner_phone="", db_path=d + "/db.sqlite3", poll_seconds=5,
+                sms_batch_size=100, ai_primary_url="", ai_primary_key="", ai_primary_model="",
+                ai_backup_url="", ai_backup_key="", ai_backup_model="", bridge_url="",
+                bridge_device_id="device", bridge_device_token="", bridge_enrollment_secret="",
+                request_timeout=35)
+            bot = MAYGBot(cfg)
+            bot.store.set("owner_verified", "1")
+            replies = []
+            bot.reply_owner = replies.append
+            bot._handle_owner_command(".mmiliki hali", role="assistant")
+            self.assertNotIn("Ruhusa imekataliwa", replies[-1])
+            bot._handle_owner_command(".env", role="assistant")
+            self.assertIn("Ruhusa imekataliwa", replies[-1])
+            bot.store.close()
+
+    def test_security_blocked_contact_is_not_sent_to_ai(self):
+        from mayg.core import Config, MAYGBot
+        import time
+        with tempfile.TemporaryDirectory() as d:
+            cfg = Config(owner_phone="", db_path=d + "/db.sqlite3", poll_seconds=5,
+                sms_batch_size=100, ai_primary_url="", ai_primary_key="", ai_primary_model="",
+                ai_backup_url="", ai_backup_key="", ai_backup_model="", bridge_url="",
+                bridge_device_id="device", bridge_device_token="", bridge_enrollment_secret="",
+                request_timeout=35)
+            bot = MAYGBot(cfg)
+            bot.store.set("owner_verified", "1")
+            bot.store.set("auto_replies_active", "1")
+            bot.store.set("security_blocked_numbers", '["+255712345678"]')
+            calls = []
+            bot._send_ai = lambda *args: calls.append(args)
+            bot.bridge.event = lambda event: None
+            bot._incoming({"id":"blocked-1","number":"+255712345678","body":"Habari",
+                           "sent_at":time.time()})
+            self.assertEqual(calls, [])
+            self.assertEqual(bot.store.message_count("+255712345678"), 1)
+            bot.store.close()
+
+    def test_owner_verification_command_accepts_matching_challenge(self):
+        from mayg.core import Config, MAYGBot
+        with tempfile.TemporaryDirectory() as d:
+            cfg = Config(owner_phone="", db_path=d + "/db.sqlite3", poll_seconds=5,
+                sms_batch_size=100, ai_primary_url="", ai_primary_key="", ai_primary_model="",
+                ai_backup_url="", ai_backup_key="", ai_backup_model="", bridge_url="",
+                bridge_device_id="device", bridge_device_token="", bridge_enrollment_secret="",
+                request_timeout=35)
+            bot = MAYGBot(cfg)
+            bot.store.set("owner_challenge", "123456")
+            replies = []
+            bot.reply_owner = replies.append
+            bot._handle_owner_command(".thibitisha 123456")
+            self.assertTrue(bot.verified())
+            self.assertIn("amethibitishwa", replies[-1])
+            bot.store.close()
+
 if __name__ == "__main__":
     unittest.main()
