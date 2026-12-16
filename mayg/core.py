@@ -366,7 +366,7 @@ class MAYGBot:
         c=self.store.get_conversation(n)
         self.store.save_conversation(n,last_activity=m["sent_at"],
             pending_due=None if c["mode"]=="owner" else c["pending_due"],
-            pending_kind=None if c["mode"]=="owner" else c["pending_kind"])
+            pending_kind="active" if c["mode"]=="owner" else c["pending_kind"])
         self.bridge.event({"type":"sms_sent","number":n,"body":m["body"],"at":int(m["sent_at"]),"source":"owner"})
     def _send_ai(self,n,new_message=None):
         if not(self.active() and self.verified() and self.cfg.ai_ready()): return
@@ -382,7 +382,7 @@ class MAYGBot:
         if not n or not b: return
         sensitive=is_sensitive_text(b)
         self.store.add_message(m["id"],n,"in",b,m["sent_at"],"contact",sensitive)
-        self.bridge.event({"type":"sms_received","number":n,"body":b,"at":int(m["sent_at"]),"sensitive":sensitive})
+        self.bridge.event({"type":"sms_received","number":n,"body":"[UJUMBE NYETI UMEFICHWA]" if sensitive else b,"at":int(m["sent_at"]),"sensitive":sensitive})
         if sensitive or not(self.verified() and self.active()): return
         c=self.store.get_conversation(n); now=time.time()
         new=not c["session_started"] or now-float(c["last_activity"] or 0)>=900
