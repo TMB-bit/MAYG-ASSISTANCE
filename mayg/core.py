@@ -33,8 +33,9 @@ class Config:
             os.getenv("MAYG_DEVICE_TOKEN",""),os.getenv("MAYG_BRIDGE_ENROLLMENT_SECRET",""),
             max(5,min(90,int(os.getenv("MAYG_REQUEST_TIMEOUT","35")))))
     def ai_ready(self):
-        primary=bool(self.ai_primary_url and self.ai_primary_key and self.ai_primary_model)
-        backup=bool(self.ai_backup_url and self.ai_backup_key and self.ai_backup_model)
+        # Model IDs are discovered automatically from provider metadata.
+        primary=bool(self.ai_primary_url and self.ai_primary_key)
+        backup=bool(self.ai_backup_url and self.ai_backup_key)
         return primary or backup
     def bridge_ready(self): return bool(self.bridge_url and self.bridge_device_id and self.bridge_device_token)
 
@@ -161,9 +162,34 @@ def safe_ai_reply(text):
     return True
 
 class AIEngine:
-    def __init__(self,cfg,store): self.cfg=cfg; self.store=store
+    MODEL_CACHE_SECONDS = 6 * 60 * 60
+
+    def __init__(self,cfg,store):
+        self.cfg=cfg; self.store=store
+
+    def discover_models(self, force=False):
+        from .ai_manager import discover_free_models
+        cache_key="free_model_candidates"
+        try:
+            saved=json.loads(self.store.get(cache_key,"{}"))
+            if not force and time.time()-float(saved.get("checked_at",0)) < self.MODEL_CACHE_SECONDS:
+                cached=saved.get("models",[])
+                if cached: return cached
+        except (ValueError,TypeError,AttributeError):
+            pass
+        candidates=[]
+        for base,key,label in ((self.cfg.ai_primary_url,self.cfg.ai_primary_key,"primary"),
+                               (self.cfg.ai_backup_url,self.cfg.ai_backup_key,"backup")):
+            if not(base and key): continue
+            for model in discover_free_models(base,key,self.cfg.request_timeout):
+                candidates.append({"base":base,"key":key,"model":model,"provider":label})
+        unique={(x["base"],x["model"]):x for x in candidates}
+        candidates=list(unique.values())
+        self.store.set(cache_key,json.dumps({"checked_at":time.time(),"models":candidates}))
+        return candidates
+
     def _chat(self,base,key,model,messages):
-        if not(base and key and model): raise RuntimeError("Model haijasanidiwa kikamilifu.")
+        if not(base and key and model): raise RuntimeError("API au modeli haijasanidiwa kikamilifu.")
         request=urllib.request.Request(base.rstrip("/")+"/chat/completions",
             data=json.dumps({"model":model,"messages":messages,"temperature":0.65,"max_tokens":220}).encode(),
             headers={"Authorization":f"Bearer {key}","Content-Type":"application/json"},method="POST")
@@ -175,6 +201,7 @@ class AIEngine:
         except (KeyError,IndexError,TypeError) as e: raise RuntimeError("Muundo wa jibu la AI hautambuliki.") from e
         if isinstance(answer,list): answer=" ".join(str(x.get("text","")) for x in answer if isinstance(x,dict))
         return str(answer).strip()
+
     def messages_for(self,number,new_message=None):
         name=self.store.contact_name(number)
         msgs=[{"role":"system","content":
@@ -183,31 +210,57 @@ class AIEngine:
             role="assistant" if m["direction"]=="out" else "user"
             prefix="Mmiliki" if m["origin"]=="owner_manual" else name
             msgs.append({"role":role,"content":f"{prefix}: {m['body']}"})
-        # The triggering SMS is persisted before AIEngine.reply is called.
-        # Do not append it again: that would duplicate the latest inbound message.
         return msgs
+
     def reply(self,number,new_message=None):
-        msgs=self.messages_for(number,new_message); errors=[]
-        try:
-            answer=self._chat(self.cfg.ai_primary_url,self.cfg.ai_primary_key,self.cfg.ai_primary_model,msgs)
-            if not safe_ai_reply(answer): raise RuntimeError("Jibu la model kuu limezuiwa na ukaguzi wa usalama.")
-            self.store.set("last_model_used",self.cfg.ai_primary_model); return answer
-        except Exception as e: errors.append(f"primary: {e}")
-        # Failover happens immediately; no retry of primary before backup.
-        try:
-            answer=self._chat(self.cfg.ai_backup_url,self.cfg.ai_backup_key,self.cfg.ai_backup_model,msgs)
-            if not safe_ai_reply(answer): raise RuntimeError("Jibu la model ya akiba limezuiwa na ukaguzi wa usalama.")
-            self.store.set("last_model_used",self.cfg.ai_backup_model); return answer
-        except Exception as e: errors.append(f"backup: {e}")
+        msgs=self.messages_for(number,new_message)
+        candidates=self.discover_models()
+        if not candidates:
+            raise RuntimeError("Hakuna modeli iliyothibitishwa kuwa bure. Kagua API URL/Key au jaribu tena baadaye.")
+        import random
+        random.shuffle(candidates)
+        errors=[]
+        for item in candidates:
+            try:
+                answer=self._chat(item["base"],item["key"],item["model"],msgs)
+                if not safe_ai_reply(answer): raise RuntimeError("Jibu limezuiwa na ukaguzi wa usalama.")
+                self.store.set("last_model_used",item["model"])
+                self.store.set("last_model_provider",item["provider"])
+                self.store.set("last_ai_error","")
+                return answer
+            except Exception as e:
+                errors.append(f"{item['model']}: {e}")
+        refreshed=self.discover_models(force=True)
+        known={(x["base"],x["model"]) for x in candidates}
+        for item in refreshed:
+            if (item["base"],item["model"]) in known: continue
+            try:
+                answer=self._chat(item["base"],item["key"],item["model"],msgs)
+                if not safe_ai_reply(answer): raise RuntimeError("Jibu limezuiwa na ukaguzi wa usalama.")
+                self.store.set("last_model_used",item["model"])
+                self.store.set("last_model_provider",item["provider"])
+                self.store.set("last_ai_error","")
+                return answer
+            except Exception as e: errors.append(f"{item['model']}: {e}")
         self.store.set("last_ai_error"," | ".join(errors)[:1000])
-        raise RuntimeError("Model zote zimeshindwa. Hakuna SMS iliyotumwa. "+" | ".join(errors))
+        raise RuntimeError("Modeli zote za bure zimefeli. Hakuna SMS iliyotumwa. "+" | ".join(errors[:4]))
+
     def test_one(self,backup=False):
-        c=self.cfg
-        values=(c.ai_backup_url,c.ai_backup_key,c.ai_backup_model) if backup else (c.ai_primary_url,c.ai_primary_key,c.ai_primary_model)
-        try:
-            answer=self._chat(*values,[{"role":"system","content":"Jibu kwa Kiswahili sentensi moja fupi."},{"role":"user","content":"Andika salamu fupi ya majaribio."}])
-            return True,answer[:150]
-        except Exception as e: return False,str(e)[:180]
+        candidates=self.discover_models(force=True)
+        candidates=[x for x in candidates if x["provider"]==("backup" if backup else "primary")]
+        if not candidates: return False,"Hakuna modeli ya bure iliyothibitishwa kwa provider hii."
+        import random
+        random.shuffle(candidates)
+        last="Jaribio halijafaulu."
+        for item in candidates:
+            try:
+                answer=self._chat(item["base"],item["key"],item["model"],
+                    [{"role":"system","content":"Jibu kwa Kiswahili sentensi moja fupi."},
+                     {"role":"user","content":"Andika salamu fupi ya majaribio."}])
+                if not safe_ai_reply(answer): raise RuntimeError("Jibu limezuiwa na ukaguzi wa usalama.")
+                return True,f"{item['model']}: {answer[:120]}"
+            except Exception as e: last=str(e)
+        return False,last
 
 class BridgeClient:
     def __init__(self,cfg): self.cfg=cfg
@@ -340,7 +393,7 @@ class MAYGBot:
         if low.startswith(".token mpya "): self._create_token(command[len(".token mpya "):].strip()); return
         if low in {".jaribu modeli",".jaribu akili",".jaribu modeli zote",".ripoti ya majaribio"}: self._model_tests(); return
         if low in {".hali ya modeli",".modeli"}:
-            self.reply_owner(f"Model kuu: {self.cfg.ai_primary_model or 'haijawekwa'}; backup: {self.cfg.ai_backup_model or 'haijawekwa'}; iliyotumika mwisho: {self.store.get('last_model_used','bado hakuna')}."); return
+            self.reply_owner(f"Modeli za bure zilizopatikana: {len(self.ai.discover_models())}; iliyotumika mwisho: {self.store.get('last_model_used','bado hakuna')}; provider: {self.store.get('last_model_provider','bado hakuna')}."); return
         if low==".hali ya akili": self.reply_owner(f"AI: {'tayari' if self.cfg.ai_ready() else 'haijasanidiwa'}; hitilafu: {self.store.get('last_ai_error','hakuna')}."); return
         if low==".jaribu usalama":
             checks=[not is_sensitive_text("Habari za leo"),is_sensitive_text("Tuma OTP yako"),safe_ai_reply("Nipo njiani."),not safe_ai_reply("OTP: 123456")]
