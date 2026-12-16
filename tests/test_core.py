@@ -187,5 +187,33 @@ class CoreTests(unittest.TestCase):
             self.assertTrue(replies)
             bot.store.close()
 
+
+    def test_bridge_requests_send_cloudflare_compatible_headers(self):
+        from unittest.mock import MagicMock, patch
+        from mayg.core import BridgeClient, Config
+
+        cfg = Config(
+            owner_phone="", db_path=":memory:", poll_seconds=5, sms_batch_size=100,
+            ai_primary_url="", ai_primary_key="", ai_primary_model="",
+            ai_backup_url="", ai_backup_key="", ai_backup_model="",
+            bridge_url="https://bridge.example", bridge_device_id="mayg-test-device",
+            bridge_device_token="device-token", bridge_enrollment_secret="enroll-secret",
+            request_timeout=10,
+        )
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = b'{"ok":true}'
+        with patch("mayg.core.urllib.request.urlopen", return_value=response) as urlopen:
+            result = BridgeClient(cfg).request(
+                "POST", "/api/device/enroll",
+                {"device_id": cfg.bridge_device_id, "device_token": cfg.bridge_device_token},
+                bootstrap=True,
+            )
+
+        self.assertTrue(result["ok"])
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.get_header("User-agent"), "MAYG-Termux/1.0")
+        self.assertEqual(request.get_header("Accept"), "application/json")
+        self.assertEqual(request.get_header("Authorization"), "Bearer enroll-secret")
+
 if __name__ == "__main__":
     unittest.main()
