@@ -267,6 +267,7 @@ class AIEngine:
     def messages_for(self,number,new_message=None):
         number=normalize_number(number)
         name=self.store.contact_name(number)
+        if name==number: name="Mtu"
         owner=normalize_number(self.store.get("owner_phone",""))
         is_verified_owner=(number==owner and self.store.get("owner_verified")=="1")
         if is_verified_owner:
