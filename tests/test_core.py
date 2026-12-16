@@ -154,5 +154,38 @@ class CoreTests(unittest.TestCase):
         self.assertTrue(cfg.ai_ready())
 
 
+
+    def test_sensitive_messages_are_excluded_from_ai_context(self):
+        from mayg.core import AIEngine
+        with tempfile.TemporaryDirectory() as d:
+            store = Store(d + "/db.sqlite3")
+            store.add_message("safe", "+255712345678", "in", "Habari?", 1, "contact")
+            store.add_message("sensitive", "+255712345678", "in", "OTP 123456", 2, "contact", True)
+            messages = AIEngine(None, store).messages_for("+255712345678")
+            combined = " ".join(x["content"] for x in messages)
+            self.assertIn("Habari?", combined)
+            self.assertNotIn("123456", combined)
+            store.close()
+
+    def test_start_command_requires_a_verified_free_model(self):
+        from mayg.core import Config, MAYGBot
+        with tempfile.TemporaryDirectory() as d:
+            cfg = Config(
+                owner_phone="", db_path=d + "/db.sqlite3", poll_seconds=5, sms_batch_size=100,
+                ai_primary_url="https://openrouter.ai/api/v1", ai_primary_key="key", ai_primary_model="",
+                ai_backup_url="", ai_backup_key="", ai_backup_model="", bridge_url="",
+                bridge_device_id="device", bridge_device_token="", bridge_enrollment_secret="",
+                request_timeout=35,
+            )
+            bot = MAYGBot(cfg)
+            bot.store.set("owner_verified", "1")
+            replies = []
+            bot.reply_owner = replies.append
+            bot.ai.discover_models = lambda force=False: []
+            bot._handle_owner(".anza")
+            self.assertFalse(bot.active())
+            self.assertTrue(replies)
+            bot.store.close()
+
 if __name__ == "__main__":
     unittest.main()
