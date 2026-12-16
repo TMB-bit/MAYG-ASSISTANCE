@@ -423,7 +423,7 @@ class MAYGBot:
     def _handle_owner_command(self,body,role="owner"):
         command=body.strip()
         if not self.verified():
-            m=re.fullmatch(r"\\.thibitisha\\s+(\\d{6})",command,re.I)
+            m=re.fullmatch(r"\.thibitisha\s+(\d{6})",command,re.I)
             if m and secrets.compare_digest(m.group(1),self.store.get("owner_challenge")):
                 self.store.set("owner_verified","1"); self.store.set("owner_challenge","")
                 self.bridge.heartbeat(self.active(),True); self.reply_owner("Mmiliki amethibitishwa. Tumia .msaada.")
@@ -445,11 +445,15 @@ class MAYGBot:
         if low in {".simama",".ai zima"}: self.store.set("auto_replies_active","0"); self.reply_owner("Majibu ya AI yamesimamishwa; Bridge inaendelea."); return
         if low in {".muda",".toleo"}: self.reply_owner("Muda: "+time.strftime("%Y-%m-%d %H:%M:%S")+"; MAYG 1.0.0."); return
         if low in {".shutdown",".anzisha upya"}: self.reply_owner("Tumia Ctrl+C kisha bash run.sh ndani ya Termux; SMS haiwezi kuanzisha upya process hii."); return
-        if low in {".jaribu modeli",".jaribu akili",".jaribu modeli zote",".ripoti ya majaribio",".ai jaribu",".ai jaribu zote"}: self._model_tests(); return
+        if low in {".jaribu modeli",".jaribu akili",".jaribu modeli zote",".ripoti ya majaribio",".ai jaribu",".ai jaribu zote",".ai ripoti"}: self._model_tests(); return
         if low in {".hali ya modeli",".modeli",".ai modeli"}:
             self.reply_owner(f"Modeli za bure: {len(self.ai.discover_models())}; ya mwisho: {self.store.get('last_model_used','bado hakuna')}; provider: {self.store.get('last_model_provider','bado hakuna')}."); return
         if low in {".ai modeli sasa",".ai hitilafu",".hali ya akili",".ai hali"}:
             self.reply_owner(f"AI={'ON' if self.active() else 'OFF'}; config={self.cfg.ai_ready()}; model={self.store.get('last_model_used','bado hakuna')}; error={self.store.get('last_ai_error','hakuna')}."); return
+        if low in {".ai modeli kuu",".ai modeli akiba"}:
+            which="primary" if low.endswith("kuu") else "backup"
+            base=self.cfg.ai_primary_url if which=="primary" else self.cfg.ai_backup_url
+            self.reply_owner(f"Provider {which}: {base or 'haijasani'}. Uchaguzi wa modeli ni wa kiotomatiki; tumia .ai modeli badilisha kugundua upya."); return
         if low==".ai modeli badilisha":
             self.store.set("free_model_candidates","{}"); self.store.set("active_model","")
             models=self.ai.discover_models(force=True); self.reply_owner(f"Modeli zimegunduliwa upya: {len(models)}."); return
@@ -612,7 +616,7 @@ class MAYGBot:
         sensitive=is_sensitive_text(b)
         self.store.add_message(m["id"],n,"in",b,m["sent_at"],"contact",sensitive)
         self.bridge.event({"type":"sms_received","number":n,"body":"[UJUMBE NYETI UMEFICHWA]" if sensitive else b,"at":int(m["sent_at"]),"sensitive":sensitive})
-        if sensitive or not(self.verified() and self.active()): return
+        if sensitive or n in self._blocked_numbers() or not(self.verified() and self.active()): return
         c=self.store.get_conversation(n); now=time.time()
         new=not c["session_started"] or now-float(c["last_activity"] or 0)>=900
         start=now if new else c["session_started"]
