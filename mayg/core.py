@@ -846,6 +846,7 @@ class MAYGBot:
         self.bridge.cfg=fresh
         self.store.set("free_model_candidates","{}")
         self.store.set("active_free_model","")
+        self.store.set("feedback_free_model","")
         self.store.set("tested_free_models","[]")
 
     def _masked_key(self,key):
