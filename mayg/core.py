@@ -354,7 +354,7 @@ class AIEngine:
                     {"role":"user","content":prompt}])
                 if not safe_ai_reply(answer): raise RuntimeError("Jibu limezuiwa na ukaguzi wa usalama.")
                 self.store.set("last_model_used",item["model"])
-                self.store.set("active_free_model",item["base"]+"|"+item["model"])
+                # Playground tests must never silently replace the configured primary model.
                 self.store.set("last_model_provider",item["provider"])
                 self.store.set("last_ai_error","")
                 return {"answer":answer,"model":item["model"],"provider":item["provider"]}
