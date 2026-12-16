@@ -791,6 +791,12 @@ class MAYGBot:
         if m["direction"]=="out": self._manual_outgoing(m); return
         owner_number=self.store.get("owner_phone")
         assistant_number=self.store.get("owner_assistant_phone")
+        if m["number"]==owner_number and not m["body"].strip().startswith("."):
+            # The verified owner can chat with MAYG only after explicitly delegating their own thread.
+            owner_conversation=self.store.get_conversation(owner_number)
+            if owner_conversation["mode"]=="bot" and self.active() and self.verified():
+                self._incoming(m)
+            return
         if m["number"]==owner_number or (assistant_number and m["number"]==assistant_number):
             role="owner" if m["number"]==owner_number else "assistant"
             origin="owner_command" if role=="owner" else "assistant_command"
