@@ -92,6 +92,28 @@ MAYG hutumia tu modeli ambazo provider ametoa metadata inayoonyesha wazi kuwa gh
 
 Ujumbe wenye viashiria vya OTP, PIN, password au taarifa za kifedha hufichwa kwenye Bridge na haupelekwi kwa AI. Mfumo huanza ukiwa umezimwa mpaka mmiliki au manager awashe.
 
+## Makundi ya command za MAYG
+
+Tuma `.msaada` kuona makundi; kisha tumia `.msaada mfumo`, `.msaada ai`, `.msaada env`, `.msaada sms`, `.msaada mazungumzo`, `.msaada mmiliki`, `.msaada usalama`, `.msaada bridge`, `.msaada dashboard` au `.msaada diagnostics` kuona amri za kundi.
+
+Amri za ziada zilizopo ni pamoja na:
+- AI: `.ai hali`, `.ai washa`, `.ai zima`, `.ai jaribu`, `.ai jaribu zote`, `.ai modeli`, `.ai modeli sasa`, `.ai modeli kuu`, `.ai modeli akiba`, `.ai modeli badilisha`, `.ai cache futa`, `.ai hitilafu`, `.ai ripoti`.
+- SMS: `.sms hali`, `.sms zilizopokelewa`, `.sms zilizotumwa`, `.sms historia`, `.sms tafuta +255...`, `.sms hesabu`, `.sms sync`, `.sms test`, `.sms ruhusa`.
+- Mazungumzo: `.kabidhi +255...`, `.rudisha +255...`, `.kabidhi zote`, `.rudisha zote`, `.mazungumzo hali +255...`, `.mazungumzo historia +255...`, `.mazungumzo anzisha +255...`, `.mazungumzo funga +255...`, `.mazungumzo yanayoendelea`.
+- Usalama: `.usalama hali`, `.usalama jaribu`, `.usalama ripoti`, `.usalama historia`, `.usalama zuia +255...`, `.usalama ruhusu +255...`.
+- Bridge/Dashboard: `.bridge hali`, `.bridge test`, `.bridge sync`, `.bridge kifaa`, `.bridge token`, `.dashboard hali`, `.dashboard token mpya Jina [manager|viewer] [siku]`, `.dashboard token orodha`, `.dashboard token futa USER_ID`, `.dashboard ruhusa`.
+- Utambuzi: `.diagnostics`, `.diagnostics ai`, `.diagnostics sms`, `.diagnostics bridge`, `.diagnostics storage`, `.diagnostics security`, `.backup tengeneza`, `.backup hali`, `.cache futa`, `.matengenezo`.
+
+### Mabadiliko ya ENV na mmiliki
+
+Siri haziwekwi kwenye SMS. Simamisha MAYG kabla ya kubadili mipangilio:
+- `python main.py --configure-env` — kubadili API URL/key, Bridge URL, Device ID, timeout au poll interval; API keys huingizwa kwa njia iliyofichwa.
+- `python main.py --change-owner` — kuhamisha umiliki; mmiliki mpya lazima athibitishe kwa code.
+- `python main.py --configure-assistant` — kusajili msaidizi bila kubadili ENV.
+- `python main.py --remove-assistant` — kuondoa msaidizi.
+
+Msaidizi anaweza kufanya majaribio, kusawazisha SMS, kusimamia mazungumzo na kutengeneza token za dashboard. Hawezi kubadili ENV, API keys, siri au mmiliki mkuu. `.usalama zuia` huzuia namba kufikishwa kwa AI lakini huhifadhi rekodi ya SMS kwa ukaguzi.
+
 ## PWA Dashboard
 
 Fungua: https://mayg-sms-bridge.pages.dev
