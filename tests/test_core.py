@@ -23,3 +23,29 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(normalize_number("00 255 712-345-678"),"+255712345678")
 
 if __name__=="__main__": unittest.main()
+
+    def test_owner_command_sms_is_deduplicated(self):
+        from mayg.core import Config, MAYGBot
+        with tempfile.TemporaryDirectory() as d:
+            cfg=Config("",d+"/db.sqlite3",5,100,"","","","","","","","+255700000000","device-token","enroll-secret",35)
+            bot=MAYGBot(cfg)
+            bot.store.set("owner_phone","+255700000000")
+            bot.store.set("owner_verified","1")
+            calls=[]
+            bot._handle_owner=lambda body: calls.append(body)
+            raw={"_id":999,"number":"+255700000000","body":".simama","type":"inbox","date":1700000000000}
+            bot._process_sms(raw)
+            bot._process_sms(raw)
+            self.assertEqual(calls,[".simama"])
+            bot.store.close()
+
+    def test_ai_context_does_not_duplicate_triggering_sms(self):
+        from mayg.core import AIEngine
+        with tempfile.TemporaryDirectory() as d:
+            s=Store(d+"/db.sqlite3")
+            s.add_message("in-1","+255712345678","in","Habari?",1700000000,"contact")
+            messages=AIEngine(None,s).messages_for("+255712345678","Habari?")
+            user_messages=[m for m in messages if m["role"]=="user"]
+            self.assertEqual(len(user_messages),1)
+            self.assertIn("Habari?",user_messages[0]["content"])
+            s.close()
