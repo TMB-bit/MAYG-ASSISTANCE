@@ -327,12 +327,12 @@ class MAYGBot:
     def verified(self): return self.store.get("owner_verified")=="1"
     def active(self): return self.store.get("auto_replies_active","0")=="1"
     def reply_owner(self,text):
-        owner=self.store.get("owner_phone")
-        if owner:
+        recipient=getattr(self,"_reply_recipient",None) or self.store.get("owner_phone")
+        if recipient:
             try:
-                self.phone.send_sms(owner,text[:1200])
-                self.store.add_message(f"bot-owner:{uuid.uuid4()}",owner,"out",text[:1200],time.time(),"bot")
-            except Exception as e: print(f"Imeshindwa kumtumia mmiliki taarifa: {e}")
+                self.phone.send_sms(recipient,text[:1200])
+                self.store.add_message(f"bot-owner:{uuid.uuid4()}",recipient,"out",text[:1200],time.time(),"bot")
+            except Exception as e: print(f"Imeshindwa kutuma taarifa kwa {recipient}: {e}")
     def import_contacts(self):
         try: items=self.phone.contacts()
         except Exception as e: print(f"Onyo contacts: {e}"); return 0
@@ -355,7 +355,14 @@ class MAYGBot:
             if m["number"] and m["body"]:
                 self.store.add_message(m["id"],m["number"],m["direction"],m["body"],m["sent_at"],"import",is_sensitive_text(m["body"])); count+=1
         return count
-    def _handle_owner(self,body):
+    def _handle_owner(self,body,sender=None,role="owner"):
+        previous=getattr(self,"_reply_recipient",None)
+        self._reply_recipient=normalize_number(sender) if sender else self.store.get("owner_phone")
+        try:
+            self._handle_owner_command(body,role)
+        finally:
+            self._reply_recipient=previous
+    def _handle_owner_command(self,body,role="owner"):
         command=body.strip()
         if not self.verified():
             m=re.fullmatch(r"\.thibitisha\s+(\d{6})",command,re.I)
@@ -368,7 +375,8 @@ class MAYGBot:
         if not command.startswith("."): return
         low=command.lower()
         if low in {".msaada",".help"}:
-            self.reply_owner("MAYG: .hali | .anza | .simama | .endelea kuchata na +255... | .anzisha mazungumzo na +255... | .simamisha kuchata na +255... | .maendeleo ya mazungumzo na +255... | .mazungumzo yanayoendelea | .funga mazungumzo na +255... | .token mpya Jina [manager|viewer] [siku] | .jaribu modeli zote | .jaribu usalama"); return
+            extra=" Msaidizi wa mmiliki anaweza kutumia amri hizi pia; hawezi kubadili ENV au siri." if role=="assistant" else ""
+            self.reply_owner("MAYG: .hali | .anza | .simama | .endelea kuchata na +255... | .anzisha mazungumzo na +255... | .simamisha kuchata na +255... | .maendeleo ya mazungumzo na +255... | .mazungumzo yanayoendelea | .funga mazungumzo na +255... | .token mpya Jina [manager|viewer] [siku] | .jaribu modeli zote | .jaribu usalama."+extra); return
         if low==".hali":
             self.reply_owner(f"MAYG: {'IMEWASHWA' if self.active() else 'IMEZIMWA'}; owner verified: ndiyo; AI: {'tayari' if self.cfg.ai_ready() else 'haijasanidiwa'}; Bridge: {'tayari' if self.cfg.bridge_ready() else 'haijasanidiwa'}."); return
         if low==".anza":
@@ -482,11 +490,20 @@ class MAYGBot:
         if not m["number"] or not m["body"]: return
         if self.store.db.execute("SELECT 1 FROM messages WHERE id=?",(m["id"],)).fetchone(): return
         if m["direction"]=="out": self._manual_outgoing(m); return
-        if m["number"]==self.store.get("owner_phone"):
-            # Persist owner commands before executing them so the polling loop
-            # cannot execute the same command repeatedly on every cycle.
-            self.store.add_message(m["id"],m["number"],"in",m["body"],m["sent_at"],"owner_command",is_sensitive_text(m["body"]))
-            if m["body"].strip().startswith("."): self._handle_owner(m["body"])
+        owner_number=self.store.get("owner_phone")
+        assistant_number=self.store.get("owner_assistant_phone")
+        if m["number"]==owner_number or (assistant_number and m["number"]==assistant_number):
+            role="owner" if m["number"]==owner_number else "assistant"
+            origin="owner_command" if role=="owner" else "assistant_command"
+            self.store.add_message(m["id"],m["number"],"in",m["body"],m["sent_at"],origin,is_sensitive_text(m["body"]))
+            if m["body"].strip().startswith("."):
+                if role=="assistant" and not self.verified():
+                    previous=getattr(self,"_reply_recipient",None)
+                    self._reply_recipient=m["number"]
+                    try: self.reply_owner("MAYG bado haijathibitishwa na mmiliki mkuu.")
+                    finally: self._reply_recipient=previous
+                else:
+                    self._handle_owner(m["body"],sender=m["number"],role=role)
             return
         self._incoming(m)
     def _process_due(self):
