@@ -24,6 +24,107 @@ def _valid_https_url(value):
     return parsed.scheme == "https" and bool(parsed.netloc)
 
 
+def _read_env_values():
+    values = {}
+    path = Path(".env")
+    if path.exists():
+        for raw in path.read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if line and not line.startswith("#") and "=" in line:
+                key, value = line.split("=", 1)
+                values[key.strip()] = value.strip().strip('"').strip("'")
+    return values
+
+
+def _write_env_values(values):
+    lines = ["# MAYG configuration; keep this file private."]
+    lines.extend(f"{key}={value}" for key, value in values.items())
+    path = Path(".env")
+    path.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+    try:
+        path.chmod(0o600)
+    except OSError:
+        print("ONYO: Haikuwezekana kuweka ruhusa 600 kwenye .env.")
+
+
+def configure_env():
+    load_dotenv()
+    values = _read_env_values()
+    fields = {
+        "1": ("AI_PRIMARY_BASE_URL", "Primary API URL", False),
+        "2": ("AI_PRIMARY_API_KEY", "Primary API Key", True),
+        "3": ("AI_BACKUP_BASE_URL", "Backup API URL (inaweza kuwa tupu)", False),
+        "4": ("AI_BACKUP_API_KEY", "Backup API Key (inaweza kuwa tupu)", True),
+        "5": ("MAYG_BRIDGE_URL", "Cloudflare Bridge URL", False),
+        "6": ("MAYG_DEVICE_ID", "Device ID", False),
+        "7": ("MAYG_OWNER_PHONE", "Owner phone (+255...)", False),
+        "8": ("MAYG_REQUEST_TIMEOUT", "Request timeout (5-90)", False),
+        "9": ("MAYG_POLL_SECONDS", "Poll interval (3-60)", False),
+    }
+    print("\\n=== MAYG ENV salama ===")
+    for key, (env_key, label, secret) in fields.items():
+        print(f"{key}. {label}")
+    choice = input("Chagua namba ya sehemu ya kubadili: ").strip()
+    if choice not in fields:
+        print("Chaguo si sahihi; hakuna mabadiliko.")
+        return 1
+    env_key, label, secret = fields[choice]
+    value = (getpass.getpass(f"{label}: ") if secret else input(f"{label}: ")).strip()
+    if env_key in {"AI_PRIMARY_BASE_URL", "AI_BACKUP_BASE_URL", "MAYG_BRIDGE_URL"}:
+        if value and not _valid_https_url(value):
+            print("URL lazima ianze na https://.")
+            return 1
+    if env_key == "MAYG_OWNER_PHONE" and not __import__("re").fullmatch(r"\\+[1-9][0-9]{7,14}", value):
+        print("Tumia namba ya kimataifa, mfano +2557XXXXXXXX.")
+        return 1
+    if env_key == "MAYG_REQUEST_TIMEOUT":
+        if not value.isdigit() or not 5 <= int(value) <= 90:
+            print("Timeout lazima iwe 5 hadi 90.")
+            return 1
+    if env_key == "MAYG_POLL_SECONDS":
+        if not value.isdigit() or not 3 <= int(value) <= 60:
+            print("Poll interval lazima iwe 3 hadi 60.")
+            return 1
+    if not value and env_key not in {"AI_BACKUP_BASE_URL", "AI_BACKUP_API_KEY"}:
+        print("Thamani hii haiwezi kuwa tupu.")
+        return 1
+    values[env_key] = value.rstrip("/") if env_key.endswith("_URL") else value
+    _write_env_values(values)
+    print("ENV imehifadhiwa. Anzisha upya MAYG ili mabadiliko yaanze.")
+    return 0
+
+
+def change_owner():
+    load_dotenv()
+    cfg = Config.from_env()
+    store = Store(cfg.db_path)
+    try:
+        if store.get("owner_verified") != "1":
+            raise RuntimeError("Mmiliki wa sasa lazima awe amethibitishwa.")
+        print("Kubadili mmiliki kutasitisha uthibitisho wa zamani.")
+        while True:
+            number = input("Namba mpya ya mmiliki (+255...): ").strip()
+            if __import__("re").fullmatch(r"\\+[1-9][0-9]{7,14}", number) and number != store.get("owner_assistant_phone"):
+                break
+            print("Namba si sahihi au ni namba ya msaidizi.")
+        confirm = input(f"Thibitisha mmiliki mpya {number}? (NDIYO/HAPANA): ").strip().upper()
+        if confirm != "NDIYO":
+            print("Hakuna mabadiliko.")
+            return 1
+        code = f"{secrets.randbelow(900000)+100000}"
+        store.set("owner_phone", number)
+        store.set("owner_verified", "0")
+        store.set("owner_challenge", code)
+        values = _read_env_values()
+        values["MAYG_OWNER_PHONE"] = number
+        _write_env_values(values)
+        print("Mmiliki mpya amewekwa lakini bado hajathibitishwa.")
+        print(f"Kutoka namba mpya, tuma SMS kwenda SIM ya MAYG: .thibitisha {code}")
+        return 0
+    finally:
+        store.close()
+
+
 def setup_wizard():
     """Collect and validate first-run configuration before writing .env."""
     print("\n=== MAYG: Usanidi wa mara ya kwanza ===")
@@ -135,6 +236,10 @@ def remove_assistant():
 
 
 def main():
+    if "--configure-env" in sys.argv:
+        return configure_env()
+    if "--change-owner" in sys.argv:
+        return change_owner()
     if "--configure-assistant" in sys.argv:
         return configure_assistant()
     if "--remove-assistant" in sys.argv:
