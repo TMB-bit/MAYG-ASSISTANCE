@@ -777,6 +777,17 @@ class MAYGBot:
             if "\n" in str(value) or "\r" in str(value):
                 raise ValueError("Thamani ya ENV haiwezi kuwa na mstari mpya.")
             values[key]=str(value)
+        primary_url=values.get("AI_PRIMARY_BASE_URL","").strip()
+        primary_key=values.get("AI_PRIMARY_API_KEY","").strip()
+        backup_url=values.get("AI_BACKUP_BASE_URL","").strip()
+        backup_key=values.get("AI_BACKUP_API_KEY","").strip()
+        if not ((primary_url and primary_key) or (backup_url and backup_key)):
+            raise ValueError("Hifadhi imekataliwa: angalau provider mmoja kamili wa URL na API key lazima abaki.")
+        for url in (primary_url,backup_url):
+            if url:
+                parsed=urlparse(url)
+                if parsed.scheme!="https" or not parsed.netloc:
+                    raise ValueError("API URL lazima iwe HTTPS halali.")
         path.write_text("# MAYG configuration; keep this file private.\n"+"\n".join(f"{k}={v}" for k,v in values.items())+"\n",encoding="utf-8")
         try: path.chmod(0o600)
         except OSError: print("ONYO: Haikuwezekana kuweka ruhusa 600 kwenye .env.")
