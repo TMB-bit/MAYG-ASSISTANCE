@@ -295,6 +295,32 @@ class AIEngine:
         self.store.set("last_ai_error"," | ".join(errors)[:1000])
         raise RuntimeError("Modeli zote za bure zimefeli. Hakuna SMS iliyotumwa. "+" | ".join(errors[:4]))
 
+    def test_prompt(self,prompt):
+        prompt=str(prompt or "").strip()
+        if not prompt or len(prompt)>2000: raise ValueError("Swali liwe na maandishi na lisizidi herufi 2000.")
+        if is_sensitive_text(prompt): raise ValueError("Jaribio limezuiwa: usiweke OTP, PIN, password au taarifa za kifedha.")
+        candidates=self.discover_models()
+        if not candidates: raise RuntimeError("Hakuna modeli ya bure iliyothibitishwa. Kagua API URL/Key.")
+        import random
+        active_id=self.store.get("active_free_model","")
+        random.shuffle(candidates)
+        candidates.sort(key=lambda x: 0 if x["base"]+"|"+x["model"]==active_id else 1)
+        errors=[]
+        for item in candidates:
+            try:
+                answer=self._chat(item["base"],item["key"],item["model"],[
+                    {"role":"system","content":"Wewe ni MAYG AI Playground. Jibu swali la mtumiaji kwa Kiswahili au lugha aliyotumia. Hili ni jaribio la mazungumzo; usitume SMS, usidai umefanya vitendo kwenye simu, na usiombe siri."},
+                    {"role":"user","content":prompt}])
+                if not safe_ai_reply(answer): raise RuntimeError("Jibu limezuiwa na ukaguzi wa usalama.")
+                self.store.set("last_model_used",item["model"])
+                self.store.set("active_free_model",item["base"]+"|"+item["model"])
+                self.store.set("last_model_provider",item["provider"])
+                self.store.set("last_ai_error","")
+                return {"answer":answer,"model":item["model"],"provider":item["provider"]}
+            except Exception as e: errors.append(f"{item['model']}: {e}")
+        self.store.set("last_ai_error"," | ".join(errors)[:1000])
+        raise RuntimeError("Jaribio la AI limeshindwa. "+" | ".join(errors[:3]))
+
     def test_one(self,backup=False):
         candidates=self.discover_models(force=True)
         candidates=[x for x in candidates if x["provider"]==("backup" if backup else "primary")]
@@ -363,6 +389,10 @@ class MAYGBot:
     def verified(self): return self.store.get("owner_verified")=="1"
     def active(self): return self.store.get("auto_replies_active","0")=="1"
     def reply_owner(self,text):
+        capture=getattr(self,"_dashboard_capture",None)
+        if capture is not None:
+            capture.append(str(text)[:3000])
+            return
         recipient=getattr(self,"_reply_recipient",None) or self.store.get("owner_phone")
         if recipient:
             try:
@@ -729,6 +759,21 @@ class MAYGBot:
                 elif kind=="sync":
                     contacts=self.import_contacts(); history=self.import_history()
                     ok=True; result=f"Usawazishaji umekamilika: contacts {contacts}, SMS mpya {history}."
+                elif kind=="command":
+                    text_command=str(p.get("command","")).strip()
+                    if not text_command.startswith(".") or len(text_command)>500:
+                        raise ValueError("Andika amri halali inayoanza na nukta.")
+                    if text_command.lower().startswith((".env", ".mmiliki badilisha", ".mmiliki thibitisha", ".owner ", ".dashboard token futa")):
+                        raise PermissionError("Amri hii ni ya mmiliki mkuu pekee na haiendeshwi kupitia Dashboard.")
+                    captured=[]
+                    self._dashboard_capture=captured
+                    try: self._handle_owner_command(text_command,role="assistant")
+                    finally: self._dashboard_capture=None
+                    ok=True; result="\\n".join(captured) or "Amri imepokelewa; hakuna ujumbe wa matokeo."
+                elif kind=="ai_test":
+                    prompt=str(p.get("prompt","")).strip()
+                    tested=self.ai.test_prompt(prompt)
+                    ok=True; result=json.dumps(tested,ensure_ascii=False)
             except Exception as e: result=str(e)[:220]
             if cid: self.bridge.ack(cid,ok,result)
     def run(self):
