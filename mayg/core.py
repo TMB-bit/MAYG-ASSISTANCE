@@ -180,7 +180,8 @@ class AIEngine:
             role="assistant" if m["direction"]=="out" else "user"
             prefix="Mmiliki" if m["origin"]=="owner_manual" else name
             msgs.append({"role":role,"content":f"{prefix}: {m['body']}"})
-        if new_message: msgs.append({"role":"user","content":f"{name}: {new_message}"})
+        # The triggering SMS is persisted before AIEngine.reply is called.
+        # Do not append it again: that would duplicate the latest inbound message.
         return msgs
     def reply(self,number,new_message=None):
         msgs=self.messages_for(number,new_message); errors=[]
@@ -396,8 +397,12 @@ class MAYGBot:
     def _process_sms(self,raw):
         m=parse_sms(raw)
         if not m["number"] or not m["body"]: return
+        if self.store.db.execute("SELECT 1 FROM messages WHERE id=?",(m["id"],)).fetchone(): return
         if m["direction"]=="out": self._manual_outgoing(m); return
         if m["number"]==self.store.get("owner_phone"):
+            # Persist owner commands before executing them so the polling loop
+            # cannot execute the same command repeatedly on every cycle.
+            self.store.add_message(m["id"],m["number"],"in",m["body"],m["sent_at"],"owner_command",is_sensitive_text(m["body"]))
             if m["body"].strip().startswith("."): self._handle_owner(m["body"])
             return
         self._incoming(m)
