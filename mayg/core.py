@@ -32,7 +32,10 @@ class Config:
             os.getenv("MAYG_BRIDGE_URL","").rstrip("/"),os.getenv("MAYG_DEVICE_ID","mayg-android-01"),
             os.getenv("MAYG_DEVICE_TOKEN",""),os.getenv("MAYG_BRIDGE_ENROLLMENT_SECRET",""),
             max(5,min(90,int(os.getenv("MAYG_REQUEST_TIMEOUT","35")))))
-    def ai_ready(self): return bool(self.ai_primary_url and self.ai_primary_key and self.ai_primary_model)
+    def ai_ready(self):
+        primary=bool(self.ai_primary_url and self.ai_primary_key and self.ai_primary_model)
+        backup=bool(self.ai_backup_url and self.ai_backup_key and self.ai_backup_model)
+        return primary or backup
     def bridge_ready(self): return bool(self.bridge_url and self.bridge_device_id and self.bridge_device_token)
 
 def normalize_number(value):
@@ -287,6 +290,7 @@ class MAYGBot:
             m=re.fullmatch(r"\.thibitisha\s+(\d{6})",command,re.I)
             if m and secrets.compare_digest(m.group(1),self.store.get("owner_challenge")):
                 self.store.set("owner_verified","1"); self.store.set("owner_challenge","")
+                self.bridge.heartbeat(self.active(),True)
                 self.reply_owner("Mmiliki amethibitishwa. MAYG iko tayari. Tumia .msaada.")
             else: self.reply_owner("MAYG bado haijathibitishwa. Tuma: .thibitisha CODE")
             return
@@ -296,7 +300,9 @@ class MAYGBot:
             self.reply_owner("MAYG: .hali | .anza | .simama | .endelea kuchata na +255... | .anzisha mazungumzo na +255... | .simamisha kuchata na +255... | .maendeleo ya mazungumzo na +255... | .mazungumzo yanayoendelea | .funga mazungumzo na +255... | .token mpya Jina [manager|viewer] [siku] | .jaribu modeli zote | .jaribu usalama"); return
         if low==".hali":
             self.reply_owner(f"MAYG: {'IMEWASHWA' if self.active() else 'IMEZIMWA'}; owner verified: ndiyo; AI: {'tayari' if self.cfg.ai_ready() else 'haijasanidiwa'}; Bridge: {'tayari' if self.cfg.bridge_ready() else 'haijasanidiwa'}."); return
-        if low==".anza": self.store.set("auto_replies_active","1"); self.reply_owner("MAYG automatic replies zimewashwa."); return
+        if low==".anza":
+            if not self.cfg.ai_ready(): self.reply_owner("AI haijasanidiwa. Weka angalau model moja (kuu au akiba) kabla ya kuwasha."); return
+            self.store.set("auto_replies_active","1"); self.reply_owner("MAYG automatic replies zimewashwa."); return
         if low==".simama": self.store.set("auto_replies_active","0"); self.reply_owner("Majibu ya AI yamesimamishwa; control process inaendelea."); return
         if low.startswith(".endelea kuchata na "):
             n=normalize_number(command[len(".endelea kuchata na "):].strip())
