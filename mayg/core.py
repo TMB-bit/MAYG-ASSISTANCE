@@ -340,13 +340,14 @@ class AIEngine:
         self.store.set("tested_free_models",json.dumps(tested))
         return {"ok":True,"answer":answer,"model":item["model"],"provider":item["provider"],"base":item["base"]}
 
-    def test_all(self,prompt,limit=25):
+    def test_all(self,prompt,limit=25,offset=0):
         prompt=str(prompt or "").strip()
         if not prompt or len(prompt)>2000: raise ValueError("Andika swali lisilozidi herufi 2000.")
         if is_sensitive_text(prompt): raise ValueError("Usiweke OTP, PIN, password au taarifa za kifedha.")
         candidates=self.discover_models(force=True)
+        offset=max(0,int(offset)); batch=candidates[offset:offset+max(1,min(25,int(limit)))]
         results=[]
-        for item in candidates[:max(1,min(25,int(limit)))]:
+        for item in batch:
             try:
                 answer=self._chat(item["base"],item["key"],item["model"],[
                     {"role":"system","content":"Wewe ni MAYG AI Playground. Jibu swali la mtumiaji kwa lugha aliyotumia. Hili ni jaribio tu; usitume SMS wala kudai umefanya vitendo."},
@@ -355,8 +356,14 @@ class AIEngine:
                 results.append({"model":item["model"],"provider":item["provider"],"base":item["base"],"ok":True,"answer":answer[:220]})
             except Exception as exc:
                 results.append({"model":item["model"],"provider":item["provider"],"base":item["base"],"ok":False,"error":str(exc)[:120]})
-        self.store.set("tested_free_models",json.dumps([{"base":x["base"],"model":x["model"],"provider":x["provider"],"ok":x["ok"],"tested_at":time.time()} for x in results]))
-        return {"tested":len(results),"available":len(candidates),"truncated":len(candidates)>len(results),"results":results}
+        try: previous=json.loads(self.store.get("tested_free_models","[]"))
+        except (ValueError,TypeError): previous=[]
+        tested_at=time.time(); current=[{"base":x["base"],"model":x["model"],"provider":x["provider"],"ok":x["ok"],"tested_at":tested_at} for x in results]
+        keys={(x["base"],x["model"]) for x in current}
+        merged=[x for x in previous if (x.get("base"),x.get("model")) not in keys and tested_at-float(x.get("tested_at",0))<86400]
+        self.store.set("tested_free_models",json.dumps(merged+current))
+        next_offset=offset+len(results)
+        return {"tested":len(results),"offset":offset,"available":len(candidates),"next_offset":next_offset if next_offset<len(candidates) else None,"truncated":next_offset<len(candidates),"results":results}
 
     def test_one(self,backup=False):
         candidates=self.discover_models(force=True)
@@ -893,12 +900,14 @@ class MAYGBot:
                     try: tested=json.loads(self.store.get("tested_free_models","[]"))
                     except (ValueError,TypeError): tested=[]
                     tested_ids={(x.get("base"),x.get("model")) for x in tested if x.get("ok") and time.time()-float(x.get("tested_at",0))<86400}
-                    result=json.dumps({"available":len(candidates),"models":[{"model":x["model"],"provider":x["provider"],"base":x["base"],"selected":(x["base"]+"|"+x["model"])==active,"tested":(x["base"],x["model"]) in tested_ids} for x in candidates]},ensure_ascii=False); ok=True
+                    offset=max(0,int(p.get("offset",0))); limit=max(1,min(40,int(p.get("limit",40))))
+                    page=candidates[offset:offset+limit]
+                    result=json.dumps({"available":len(candidates),"offset":offset,"next_offset":offset+len(page) if offset+len(page)<len(candidates) else None,"models":[{"model":x["model"],"provider":x["provider"],"base":x["base"],"selected":(x["base"]+"|"+x["model"])==active,"tested":(x["base"],x["model"]) in tested_ids} for x in page]},ensure_ascii=False); ok=True
                 elif kind=="ai_model_test":
                     tested=self.ai.test_model(str(p.get("prompt","")),str(p.get("model","")),str(p.get("base","")))
                     result=json.dumps(tested,ensure_ascii=False); ok=True
                 elif kind=="ai_models_test_all":
-                    tested=self.ai.test_all(str(p.get("prompt","")),25)
+                    tested=self.ai.test_all(str(p.get("prompt","")),25,int(p.get("offset",0)))
                     result=json.dumps(tested,ensure_ascii=False); ok=True
                 elif kind=="ai_model_select":
                     base=str(p.get("base","")); model=str(p.get("model",""))
