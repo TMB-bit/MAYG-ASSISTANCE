@@ -1,1 +1,94 @@
 # MAYG-ASSISTANCE
+
+MAYG ni msaidizi wa SMS unaoendeshwa kwenye Android kupitia Termux. Termux ndiyo inayosoma na kutuma SMS; Cloudflare Worker/D1 huunganisha kifaa na PWA Dashboard. Hakuna Android APK inayohitajika.
+
+## Mahitaji
+- Android yenye SIM na ruhusa za SMS.
+- Termux pamoja na Termux:API.
+- Python na Git ndani ya Termux.
+- API key ya provider inayotumia OpenAI-compatible API. OpenRouter ndiyo default.
+- MAYG SMS Bridge Worker, D1 na PWA zikiwa deployed Cloudflare.
+
+## Kusakinisha / kusasisha kwenye Termux
+
+~~~bash
+pkg update
+pkg install python git termux-api
+cd ~/MAYG-ASSISTANCE
+git pull origin main
+python -m pip install -r requirements.txt
+python -m compileall -q mayg main.py
+python -m unittest discover -s tests -v
+bash run.sh
+~~~
+
+## Usanidi wa mara ya kwanza
+
+Setup Wizard huuliza:
+1. Namba ya mmiliki kwa muundo wa kimataifa, mfano +2557XXXXXXXX.
+2. API Base URL (default: https://openrouter.ai/api/v1).
+3. API Key (inaingizwa bila kuonekana).
+4. Hiari: Backup API Base URL na API Key.
+5. Cloudflare Worker URL: https://mayg-sms-bridge.mwiseco2025.workers.dev.
+6. Device ID (default: mayg-android-01).
+7. Bridge Enrollment Secret (inaingizwa bila kuonekana; lazima ilingane na GitHub secret MAYG_ENROLLMENT_SECRET iliyowekwa kwa deployment).
+
+MAYG hutengeneza Device Token yenyewe na kuhifadhi mipangilio kwenye faili .env. Faili hilo hulindwa kwa ruhusa 600 pale Android/Termux inapounga mkono. Usiliweke GitHub, usilitume kwa mtu, wala usishiriki API keys au tokens.
+
+Wizard itaendeshwa mara ya kwanza tu. Hakikisha Worker URL na Enrollment Secret vipo; bila hivyo kifaa hakiwezi kujiunga na Bridge.
+
+## Uthibitisho wa mmiliki na kuwasha AI
+
+Baada ya kuanza, MAYG itaonyesha code ya uthibitisho. Tuma SMS kutoka namba ya mmiliki kwenda kwenye SIM ya simu inayoendesha MAYG:
+
+~~~text
+.thibitisha CODE
+~~~
+
+Majibu ya AI huanza yakiwa yamezimwa. Baada ya uthibitisho, jaribu modeli:
+
+~~~text
+.jaribu modeli zote
+~~~
+
+Kisha washa:
+
+~~~text
+.anza
+~~~
+
+MAYG hutumia tu modeli ambazo provider ametoa metadata inayoonyesha wazi kuwa gharama ya input na output ni sifuri. Modeli huchaguliwa kwa bahati nasibu; ikifeli, MAYG hujaribu nyingine. Ikiwa hakuna modeli inayothibitishwa kuwa bure au zote zikifeli, haitatuma jibu la AI.
+
+## Amri za mmiliki
+
+| Amri | Kazi |
+|---|---|
+| .msaada | Orodha ya amri |
+| .hali | Hali ya MAYG, AI na Bridge |
+| .anza | Washa majibu ya AI baada ya ukaguzi |
+| .simama | Simamisha majibu ya AI; control process hubaki hai |
+| .jaribu modeli zote | Jaribu modeli za provider kuu na backup |
+| .hali ya modeli | Idadi na modeli iliyotumika mwisho |
+| .hali ya akili | Hali ya AI na hitilafu ya mwisho |
+| .jaribu usalama | Jaribio la vichujio vya usalama |
+| .endelea kuchata na +255... | Kabidhi mazungumzo kwa bot |
+| .simamisha kuchata na +255... | Rudisha mazungumzo kwa mmiliki |
+| .anzisha mazungumzo na +255... | Anzisha mazungumzo mapya ya bot |
+| .funga mazungumzo na +255... | Funga session bila kubadilisha umiliki |
+| .maendeleo ya mazungumzo na +255... | Angalia hali ya mazungumzo |
+| .mazungumzo yanayoendelea | Orodha ya mazungumzo ya bot |
+| .token mpya Jina [manager|viewer] [siku] | Tengeneza token ya kuingia dashboard |
+
+Ujumbe wenye viashiria vya OTP, PIN, password au taarifa za kifedha hufichwa kwenye Bridge na haupelekwi kwa AI. Mfumo huanza ukiwa umezimwa mpaka mmiliki au manager awashe.
+
+## PWA Dashboard
+
+Fungua: https://mayg-sms-bridge.pages.dev
+
+Ingia kwa token iliyotengenezwa kwa amri ya token mpya. Dashboard huonyesha hali ya kifaa, matukio ya SMS na historia ya amri. Pia inaweza kutuma SMS, kuwasha/kuzima AI, kusawazisha contacts/historia, na kukabidhi au kurudisha mazungumzo kwa namba maalum.
+
+Simu yenye Termux lazima iwe online ili ichukue amri kutoka dashboard na kutuma SMS. PWA inaweza kusakinishwa kupitia browser inayoiunga mkono.
+
+## Mipaka ya majaribio
+
+GitHub Actions huendesha compile checks na unit tests. Hizo hazithibitishi zenyewe utendaji wa SIM, ruhusa za Android, API key halisi, modeli za provider, D1/Worker au SMS za moja kwa moja. Fanya majaribio ya kifaa na akaunti kabla ya kutumia mfumo kwa ujumbe halisi.
