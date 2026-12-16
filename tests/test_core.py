@@ -113,12 +113,13 @@ class CoreTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as d:
             store = Store(d + "/db.sqlite3")
+            import time
             store.add_message(
                 "in-1",
                 "+255712345678",
                 "in",
                 "Habari?",
-                1700000000,
+                time.time(),
                 "contact",
             )
             messages = AIEngine(None, store).messages_for("+255712345678", "Habari?")
@@ -159,8 +160,10 @@ class CoreTests(unittest.TestCase):
         from mayg.core import AIEngine
         with tempfile.TemporaryDirectory() as d:
             store = Store(d + "/db.sqlite3")
-            store.add_message("safe", "+255712345678", "in", "Habari?", 1, "contact")
-            store.add_message("sensitive", "+255712345678", "in", "OTP 123456", 2, "contact", True)
+            import time
+            now = time.time()
+            store.add_message("safe", "+255712345678", "in", "Habari?", now - 10, "contact")
+            store.add_message("sensitive", "+255712345678", "in", "OTP 123456", now - 5, "contact", True)
             messages = AIEngine(None, store).messages_for("+255712345678")
             combined = " ".join(x["content"] for x in messages)
             self.assertIn("Habari?", combined)
