@@ -5,7 +5,7 @@ import secrets
 import sys
 from pathlib import Path
 
-from mayg.core import Config, MAYGBot, load_dotenv
+from mayg.core import Config, MAYGBot, Store, load_dotenv
 
 
 def _ask_required(prompt, secret=False, default=""):
@@ -81,7 +81,64 @@ def setup_wizard():
     load_dotenv()
 
 
+def configure_assistant():
+    """Set the trusted owner assistant locally; the number is stored in SQLite, never in .env."""
+    load_dotenv()
+    cfg = Config.from_env()
+    store = Store(cfg.db_path)
+    try:
+        if store.get("owner_verified") != "1":
+            raise RuntimeError("Mmiliki mkuu lazima awe amethibitishwa kabla ya kuongeza msaidizi.")
+        print("Usanidi wa Msaidizi wa Mmiliki (hufanyika ndani ya Termux).")
+        current = store.get("owner_assistant_phone")
+        if current:
+            print(f"Msaidizi wa sasa: {current}")
+        while True:
+            number = input("Namba ya msaidizi (+255...): ").strip()
+            import re
+            from mayg.core import normalize_number
+            number = normalize_number(number)
+            if re.fullmatch(r"\+[1-9][0-9]{7,14}", number) and number != store.get("owner_phone"):
+                break
+            print("Namba si sahihi au inafanana na namba ya mmiliki; jaribu tena.")
+        confirm = input(f"Thibitisha kuweka {number} kama Msaidizi wa Mmiliki? (NDIYO/HAPANA): ").strip().upper()
+        if confirm != "NDIYO":
+            print("Hakuna mabadiliko yaliyofanyika.")
+            return 1
+        store.set("owner_assistant_phone", number)
+        print("Msaidizi amehifadhiwa kwenye SQLite. ENV haijabadilishwa.")
+        return 0
+    finally:
+        store.close()
+
+
+def remove_assistant():
+    load_dotenv()
+    cfg = Config.from_env()
+    store = Store(cfg.db_path)
+    try:
+        if store.get("owner_verified") != "1":
+            raise RuntimeError("Mmiliki mkuu lazima awe amethibitishwa.")
+        current = store.get("owner_assistant_phone")
+        if not current:
+            print("Hakuna msaidizi aliyesajiliwa.")
+            return 0
+        confirm = input(f"Ondoa ruhusa za msaidizi {current}? (NDIYO/HAPANA): ").strip().upper()
+        if confirm != "NDIYO":
+            print("Hakuna mabadiliko yaliyofanyika.")
+            return 1
+        store.set("owner_assistant_phone", "")
+        print("Ruhusa za msaidizi zimeondolewa.")
+        return 0
+    finally:
+        store.close()
+
+
 def main():
+    if "--configure-assistant" in sys.argv:
+        return configure_assistant()
+    if "--remove-assistant" in sys.argv:
+        return remove_assistant()
     if not Path(".env").exists():
         setup_wizard()
     load_dotenv()
