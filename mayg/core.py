@@ -120,7 +120,7 @@ class Termux:
     def sms_page(self,offset=0,limit=None):
         # Reading the Android SMS provider can be slow on devices with large inboxes.
         raw=self.run(["termux-sms-list","-d","-n","-t","all","-l",str(limit or self.batch_size),"-o",str(offset)],timeout=90)
-            try: data=json.loads(raw or "[]")
+        try: data=json.loads(raw or "[]")
         except json.JSONDecodeError as e: raise RuntimeError("Termux:API imerudisha JSON isiyo sahihi ya SMS.") from e
         if not isinstance(data,list): raise RuntimeError("Majibu ya SMS hayako katika mfumo wa list.")
         return [x for x in data if isinstance(x,dict)]
