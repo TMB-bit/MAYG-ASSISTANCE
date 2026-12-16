@@ -471,7 +471,7 @@ class MAYGBot:
             self.store.set("free_model_candidates","{}"); self.store.set("active_model","")
             self.reply_owner("Orodha ya modeli itagunduliwa upya kwenye jaribio linalofuata."); return
         if low.startswith(".env "):
-            self.reply_owner("Mabadiliko ya ENV hufanywa ndani ya Termux pekee. Usitume API keys, tokens au siri kwa SMS. Fungua .env kwa mmiliki kwenye kifaa."); return
+            self.reply_owner("Mabadiliko ya ENV hufanywa ndani ya Termux pekee. Simamisha MAYG kisha endesha: python main.py --configure-env. Usitume API keys, tokens au siri kwa SMS."); return
         if low==".sms hali":
             n=self.store.db.execute("SELECT COUNT(*) n FROM messages").fetchone()["n"]
             self.reply_owner(f"SMS zilizohifadhiwa: {n}; contacts: {self.store.db.execute('SELECT COUNT(*) n FROM contacts').fetchone()['n']}."); return
@@ -535,7 +535,7 @@ class MAYGBot:
         if low==".mmiliki hali":
             self.reply_owner(f"Mmiliki={self.store.get('owner_phone')}; verified={self.verified()}; assistant={'ipo' if self.store.get('owner_assistant_phone') else 'hayupo'}."); return
         if low.startswith(".mmiliki "):
-            self.reply_owner("Kubadili mmiliki kunahitaji usanidi wa ndani ya Termux na uthibitisho mpya."); return
+            self.reply_owner("Kubadili mmiliki: simamisha MAYG, endesha python main.py --change-owner ndani ya Termux, kisha mmiliki mpya athibitishe kwa .thibitisha CODE."); return
         if low in {".usalama hali",".usalama ripoti",".diagnostics security"}:
             self.reply_owner(f"Usalama: verified={self.verified()}; AI={self.active()}; blocked={len(self._blocked_numbers())}; SMS nyeti={self.store.db.execute('SELECT COUNT(*) n FROM messages WHERE sensitive=1').fetchone()['n']}."); return
         if low in {".jaribu usalama",".usalama jaribu"}:
