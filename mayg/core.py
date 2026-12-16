@@ -125,7 +125,7 @@ class Termux:
         return r.stdout.strip()
     def sms_page(self,offset=0,limit=None):
         # Reading the Android SMS provider can be slow on devices with large inboxes.
-        raw=self.run(["termux-sms-list","-d","-n","-t","all","-l",str(limit or self.batch_size),"-o",str(offset)],timeout=90)
+        raw=self.run(["termux-sms-list","-d","-n","-t","all","-l",str(limit or self.batch_size),"-o",str(offset)],timeout=25)
         try: data=json.loads(raw or "[]")
         except json.JSONDecodeError as e: raise RuntimeError("Termux:API imerudisha JSON isiyo sahihi ya SMS.") from e
         if not isinstance(data,list): raise RuntimeError("Majibu ya SMS hayako katika mfumo wa list.")
@@ -785,16 +785,28 @@ class MAYGBot:
             try: print("Bridge enrollment:",self.bridge.enroll())
             except Exception as e: print(f"Bridge enrollment haikufanikiwa: {e}")
         heartbeat=0
+        last_sms_poll=0
         while True:
             try:
-                batch=self.phone.sms_page(0,self.cfg.sms_batch_size)
-                batch.sort(key=lambda x: parse_sms(x)["sent_at"])
-                for raw in batch:
-                    m=parse_sms(raw)
-                    if not m["number"] or not m["body"]: continue
-                    if not self.store.db.execute("SELECT 1 FROM messages WHERE id=?",(m["id"],)).fetchone():
-                        self._process_sms(raw)
-                self._process_due(); self._bridge_commands()
+                now=time.time()
+                # SMS provider can stall on some Android devices. Keep its
+                # failures isolated so Bridge commands still get processed.
+                if now-last_sms_poll>=max(10,self.cfg.poll_seconds):
+                    last_sms_poll=now
+                    try:
+                        batch=self.phone.sms_page(0,min(self.cfg.sms_batch_size,40))
+                        batch.sort(key=lambda x: parse_sms(x)["sent_at"])
+                        for raw in batch:
+                            m=parse_sms(raw)
+                            if not m["number"] or not m["body"]: continue
+                            if not self.store.db.execute("SELECT 1 FROM messages WHERE id=?",(m["id"],)).fetchone():
+                                self._process_sms(raw)
+                    except Exception as e:
+                        print(f"Onyo: SMS polling imeshindwa kwa muda; Bridge itaendelea: {e}")
+                try: self._process_due()
+                except Exception as e: print(f"Onyo: ratiba ya majibu imeshindwa: {e}")
+                try: self._bridge_commands()
+                except Exception as e: print(f"Onyo: Bridge command processing imeshindwa: {e}")
                 if time.time()-heartbeat>=30:
                     self.bridge.heartbeat(self.active(),self.verified()); heartbeat=time.time()
             except KeyboardInterrupt: print("MAYG imesimamishwa."); break
