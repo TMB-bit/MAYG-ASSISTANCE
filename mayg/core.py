@@ -260,10 +260,15 @@ class AIEngine:
             with urllib.request.urlopen(request,timeout=timeout or self.cfg.request_timeout) as r: data=json.loads(r.read().decode())
         except urllib.error.HTTPError as e: raise RuntimeError(f"AI HTTP {e.code}: {e.read().decode('utf-8','replace')[:240]}") from e
         except (urllib.error.URLError,TimeoutError,json.JSONDecodeError) as e: raise RuntimeError(f"AI haipatikani: {e}") from e
-        try: answer=data["choices"][0]["message"]["content"]
-        except (KeyError,IndexError,TypeError) as e: raise RuntimeError("Muundo wa jibu la AI hautambuliki.") from e
-        if isinstance(answer,list): answer=" ".join(str(x.get("text","")) for x in answer if isinstance(x,dict))
-        return str(answer).strip()
+        try: message=data["choices"][0]["message"]; answer=message.get("content")
+        except (KeyError,IndexError,TypeError,AttributeError) as e: raise RuntimeError("Muundo wa jibu la AI hautambuliki.") from e
+        if isinstance(answer,list):
+            answer=" ".join(str(x.get("text","")) for x in answer if isinstance(x,dict) and x.get("text"))
+        if not isinstance(answer,str) or not answer.strip():
+            # Some providers/models return content=null or an empty body for reasoning-only responses.
+            # Treat that as a failed model attempt so failover can try another free model.
+            raise RuntimeError("Modeli imerudisha jibu tupu (content=null). Jaribu modeli nyingine.")
+        return answer.strip()
 
     def messages_for(self,number,new_message=None):
         number=normalize_number(number)
