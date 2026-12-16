@@ -30,7 +30,7 @@ def setup_wizard():
     print("Majibu yako yatahifadhiwa kwenye .env; API keys na siri hazitaonyeshwa.")
     while True:
         owner = _ask_required("Namba ya mmiliki (+255...): ")
-        if __import__("re").fullmatch(r"\\+[1-9][0-9]{7,14}", owner):
+        if __import__("re").fullmatch(r"\+[1-9][0-9]{7,14}", owner):
             break
         print("Tumia muundo wa kimataifa, mfano +2557XXXXXXXX.")
     while True:
