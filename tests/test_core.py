@@ -188,6 +188,51 @@ class CoreTests(unittest.TestCase):
             bot.store.close()
 
 
+    def test_assistant_number_is_routed_with_assistant_role(self):
+        from mayg.core import Config, MAYGBot
+        with tempfile.TemporaryDirectory() as d:
+            cfg = Config(
+                owner_phone="", db_path=d + "/db.sqlite3", poll_seconds=5, sms_batch_size=100,
+                ai_primary_url="", ai_primary_key="", ai_primary_model="",
+                ai_backup_url="", ai_backup_key="", ai_backup_model="", bridge_url="",
+                bridge_device_id="device", bridge_device_token="", bridge_enrollment_secret="",
+                request_timeout=35,
+            )
+            bot = MAYGBot(cfg)
+            bot.store.set("owner_phone", "+255700000000")
+            bot.store.set("owner_verified", "1")
+            bot.store.set("owner_assistant_phone", "+255753042791")
+            calls = []
+            bot._handle_owner = lambda body, sender=None, role="owner": calls.append((body, sender, role))
+            raw = {"_id": 1001, "number": "+255753042791", "body": ".jaribu modeli zote",
+                   "type": "inbox", "date": 1700000000000}
+            bot._process_sms(raw)
+            self.assertEqual(calls, [(".jaribu modeli zote", "+255753042791", "assistant")])
+            bot.store.close()
+
+    def test_unverified_owner_assistant_is_denied(self):
+        from mayg.core import Config, MAYGBot
+        with tempfile.TemporaryDirectory() as d:
+            cfg = Config(
+                owner_phone="", db_path=d + "/db.sqlite3", poll_seconds=5, sms_batch_size=100,
+                ai_primary_url="", ai_primary_key="", ai_primary_model="",
+                ai_backup_url="", ai_backup_key="", ai_backup_model="", bridge_url="",
+                bridge_device_id="device", bridge_device_token="", bridge_enrollment_secret="",
+                request_timeout=35,
+            )
+            bot = MAYGBot(cfg)
+            bot.store.set("owner_phone", "+255700000000")
+            bot.store.set("owner_assistant_phone", "+255753042791")
+            sent = []
+            bot.reply_owner = sent.append
+            raw = {"_id": 1002, "number": "+255753042791", "body": ".anza",
+                   "type": "inbox", "date": 1700000000000}
+            bot._process_sms(raw)
+            self.assertFalse(bot.active())
+            self.assertEqual(len(sent), 1)
+            self.assertIn("haijathibitishwa", sent[0])
+            bot.store.close()
+
     def test_bridge_requests_send_cloudflare_compatible_headers(self):
         from unittest.mock import MagicMock, patch
         from mayg.core import BridgeClient, Config
