@@ -394,82 +394,180 @@ class MAYGBot:
             self._handle_owner_command(body,role)
         finally:
             self._reply_recipient=previous
+    def _help_text(self, group=""):
+        groups = {
+            "mfumo": ".hali | .anza | .simama | .muda | .toleo | .log | .shutdown | .anzisha upya",
+            "ai": ".ai hali | .ai washa | .ai zima | .ai jaribu | .ai jaribu zote | .ai modeli | .ai modeli sasa | .ai modeli badilisha | .ai cache futa | .ai hitilafu | .ai ripoti",
+            "env": ".env | .env hali | .env badilisha | .env api-url | .env api-key | .env backup-url | .env backup-key | .env bridge-url | .env device-id | .env owner-phone | .env timeout | .env poll-interval | .env reset-models | .env test | .env rudisha",
+            "sms": ".sms hali | .sms zilizopokelewa | .sms zilizotumwa | .sms historia | .sms tafuta +255... | .sms hesabu | .sms sync | .sms test | .sms ruhusa",
+            "mazungumzo": ".mazungumzo | .mazungumzo yanayoendelea | .mazungumzo historia +255... | .mazungumzo hali +255... | .mazungumzo anzisha +255... | .mazungumzo funga +255... | .kabidhi +255... | .rudisha +255... | .kabidhi zote | .rudisha zote",
+            "mmiliki": ".mmiliki hali | .mmiliki thibitisha | .mmiliki badilisha",
+            "usalama": ".usalama hali | .usalama jaribu | .usalama ripoti | .usalama historia | .usalama zuia +255... | .usalama ruhusu +255...",
+            "bridge": ".bridge hali | .bridge test | .bridge sync | .bridge kifaa | .bridge token | .bridge heartbeat | .bridge hitilafu",
+            "dashboard": ".dashboard hali | .dashboard token mpya Jina [manager|viewer] [siku] | .dashboard token orodha | .dashboard token futa",
+            "diagnostics": ".diagnostics | .diagnostics ai | .diagnostics sms | .diagnostics bridge | .diagnostics storage | .diagnostics security | .backup tengeneza | .backup hali | .cache futa | .matengenezo",
+        }
+        return groups.get(group, "Makundi: mfumo, ai, env, sms, mazungumzo, mmiliki, usalama, bridge, dashboard, diagnostics. Tumia .msaada <kundi>.") if group else "MAYG: " + " | ".join(groups.keys()) + ". Tumia .msaada <kundi> kuona command zote."
+
+    def _cmd_number(self, command, prefix):
+        n=normalize_number(command[len(prefix):].strip())
+        if not is_allowed_phone_number(n): raise ValueError("Tumia namba ya Tanzania 06/07 au +2556/+2557.")
+        return n
+
+    def _blocked_numbers(self):
+        try:
+            v=json.loads(self.store.get("security_blocked_numbers","[]"))
+            return set(v) if isinstance(v,list) else set()
+        except (ValueError,TypeError): return set()
+
     def _handle_owner_command(self,body,role="owner"):
         command=body.strip()
         if not self.verified():
-            m=re.fullmatch(r"\.thibitisha\s+(\d{6})",command,re.I)
+            m=re.fullmatch(r"\\.thibitisha\\s+(\\d{6})",command,re.I)
             if m and secrets.compare_digest(m.group(1),self.store.get("owner_challenge")):
                 self.store.set("owner_verified","1"); self.store.set("owner_challenge","")
-                self.bridge.heartbeat(self.active(),True)
-                self.reply_owner("Mmiliki amethibitishwa. MAYG iko tayari. Tumia .msaada.")
+                self.bridge.heartbeat(self.active(),True); self.reply_owner("Mmiliki amethibitishwa. Tumia .msaada.")
             else: self.reply_owner("MAYG bado haijathibitishwa. Tuma: .thibitisha CODE")
             return
         if not command.startswith("."): return
         low=command.lower()
-        if role=="assistant" and (
-            low==".env" or low.startswith(".env ")
-            or low.startswith(".mmiliki ")
-            or low.startswith(".owner ")
-        ):
-            self.reply_owner("Ruhusa imekataliwa: msaidizi haruhusiwi kubadili ENV au mipangilio ya mmiliki mkuu.")
+        owner_only=low==".env" or low.startswith(".env ") or low.startswith(".mmiliki ") or low.startswith(".owner ") or low==".dashboard token futa"
+        if role=="assistant" and owner_only:
+            self.reply_owner("Ruhusa imekataliwa: amri hii ni ya mmiliki mkuu pekee."); return
+        if low in {".msaada",".help"}: self.reply_owner(self._help_text()); return
+        if low.startswith(".msaada "): self.reply_owner(self._help_text(low.split(maxsplit=1)[1])); return
+        if low in {".hali",".hali mfumo"}:
+            self.reply_owner(f"MAYG={'ON' if self.active() else 'OFF'}; verified={self.verified()}; AI config={'tayari' if self.cfg.ai_ready() else 'haipo'}; Bridge={'tayari' if self.cfg.bridge_ready() else 'haipo'}."); return
+        if low in {".anza",".ai washa"}:
+            models=self.ai.discover_models(force=True) if self.cfg.ai_ready() else []
+            if not models: self.reply_owner("AI haijawashwa: hakuna modeli ya bure iliyothibitishwa. Tumia .ai jaribu zote."); return
+            self.store.set("auto_replies_active","1"); self.reply_owner(f"AI imewashwa; modeli za bure zilizothibitishwa: {len(models)}."); return
+        if low in {".simama",".ai zima"}: self.store.set("auto_replies_active","0"); self.reply_owner("Majibu ya AI yamesimamishwa; Bridge inaendelea."); return
+        if low in {".muda",".toleo"}: self.reply_owner("Muda: "+time.strftime("%Y-%m-%d %H:%M:%S")+"; MAYG 1.0.0."); return
+        if low in {".shutdown",".anzisha upya"}: self.reply_owner("Tumia Ctrl+C kisha bash run.sh ndani ya Termux; SMS haiwezi kuanzisha upya process hii."); return
+        if low in {".jaribu modeli",".jaribu akili",".jaribu modeli zote",".ripoti ya majaribio",".ai jaribu",".ai jaribu zote"}: self._model_tests(); return
+        if low in {".hali ya modeli",".modeli",".ai modeli"}:
+            self.reply_owner(f"Modeli za bure: {len(self.ai.discover_models())}; ya mwisho: {self.store.get('last_model_used','bado hakuna')}; provider: {self.store.get('last_model_provider','bado hakuna')}."); return
+        if low in {".ai modeli sasa",".ai hitilafu",".hali ya akili",".ai hali"}:
+            self.reply_owner(f"AI={'ON' if self.active() else 'OFF'}; config={self.cfg.ai_ready()}; model={self.store.get('last_model_used','bado hakuna')}; error={self.store.get('last_ai_error','hakuna')}."); return
+        if low==".ai modeli badilisha":
+            self.store.set("free_model_candidates","{}"); self.store.set("active_model","")
+            models=self.ai.discover_models(force=True); self.reply_owner(f"Modeli zimegunduliwa upya: {len(models)}."); return
+        if low in {".ai cache futa",".cache futa"}:
+            self.store.set("free_model_candidates","{}"); self.reply_owner("Cache ya modeli imefutwa."); return
+        if low in {".env",".env hali"}:
+            self.reply_owner(f"ENV status: owner={'ipo' if self.store.get('owner_phone') else 'haipo'}; primary API={'ipo' if self.cfg.ai_primary_url and self.cfg.ai_primary_key else 'haipo'}; backup API={'ipo' if self.cfg.ai_backup_url and self.cfg.ai_backup_key else 'haipo'}; Bridge={'ipo' if self.cfg.bridge_url else 'haipo'}; secrets hazionyeshwi."); return
+        if low.startswith(".env "):
+            self.reply_owner("ENV hubadilishwa ndani ya Termux pekee. Usitume API keys, tokens au siri kwa SMS. Tumia usanidi salama wa ndani ya kifaa."); return
+        if low==".sms hali":
+            n=self.store.db.execute("SELECT COUNT(*) n FROM messages").fetchone()["n"]
+            self.reply_owner(f"SMS zilizohifadhiwa: {n}; contacts: {self.store.db.execute('SELECT COUNT(*) n FROM contacts').fetchone()['n']}."); return
+        if low in {".sms zilizopokelewa",".sms zilizotumwa"}:
+            d="in" if low.endswith("zilizopokelewa") else "out"
+            rows=self.store.db.execute("SELECT number,body FROM messages WHERE direction=? ORDER BY sent_at DESC LIMIT 5",(d,)).fetchall()
+            self.reply_owner("; ".join(f"{x['number']}: {x['body'][:50]}" for x in rows) or "Hakuna SMS."); return
+        if low in {".sms historia",".sms hesabu"}:
+            rows=self.store.db.execute("SELECT number,COUNT(*) n FROM messages GROUP BY number ORDER BY MAX(sent_at) DESC LIMIT 10").fetchall()
+            self.reply_owner("; ".join(f"{x['number']} ({x['n']})" for x in rows) or "Hakuna historia."); return
+        if low.startswith(".sms tafuta "):
+            try: n=self._cmd_number(command,".sms tafuta ")
+            except ValueError as e: self.reply_owner(str(e)); return
+            rows=self.store.recent_messages(n,8); self.reply_owner("; ".join(f"{x['direction']}: {x['body'][:60]}" for x in rows) or "Hakuna ujumbe."); return
+        if low in {".sms sync",".bridge sync"}:
+            self.reply_owner(f"Sync: contacts {self.import_contacts()}, SMS {self.import_history()}."); return
+        if low in {".sms test",".sms ruhusa"}:
+            try: self.phone.sms_page(0,1); self.reply_owner("Termux SMS API inajibu; ruhusa za Android zihakikiwe.")
+            except Exception as e: self.reply_owner(f"SMS API imeshindwa: {str(e)[:160]}")
             return
-        if low in {".msaada",".help"}:
-            extra=" Msaidizi wa mmiliki anaweza kutumia amri hizi pia; hawezi kubadili ENV au siri." if role=="assistant" else ""
-            self.reply_owner("MAYG: .hali | .anza | .simama | .endelea kuchata na +255... | .anzisha mazungumzo na +255... | .simamisha kuchata na +255... | .maendeleo ya mazungumzo na +255... | .mazungumzo yanayoendelea | .funga mazungumzo na +255... | .token mpya Jina [manager|viewer] [siku] | .jaribu modeli zote | .jaribu usalama."+extra); return
-        if low==".hali":
-            self.reply_owner(f"MAYG: {'IMEWASHWA' if self.active() else 'IMEZIMWA'}; owner verified: ndiyo; AI: {'tayari' if self.cfg.ai_ready() else 'haijasanidiwa'}; Bridge: {'tayari' if self.cfg.bridge_ready() else 'haijasanidiwa'}."); return
-        if low==".anza":
-            if not self.cfg.ai_ready(): self.reply_owner("AI haijasanidiwa. Weka API URL na API Key kwanza."); return
-            candidates=self.ai.discover_models(force=True)
-            if not candidates:
-                self.reply_owner("MAYG haijawashwa: hakuna modeli iliyothibitishwa kuwa bure. Kagua API URL/Key na ujaribu .jaribu modeli zote.")
-                return
-            self.store.set("auto_replies_active","1")
-            self.reply_owner(f"MAYG automatic replies zimewashwa. Modeli za bure zilizothibitishwa: {len(candidates)}.")
-            return
-        if low==".simama": self.store.set("auto_replies_active","0"); self.reply_owner("Majibu ya AI yamesimamishwa; control process inaendelea."); return
-        if low.startswith(".endelea kuchata na "):
-            n=normalize_number(command[len(".endelea kuchata na "):].strip())
-            if not re.fullmatch(r"\+?[0-9]{7,15}",n): self.reply_owner("Tumia namba sahihi: .endelea kuchata na +2557XXXXXXXX"); return
-            c=self.store.get_conversation(n); now=time.time()
-            self.store.save_conversation(n,mode="bot",session_started=c["session_started"] or now,last_activity=now,pending_due=None,pending_kind=None)
-            self.reply_owner(f"MAYG imechukua mazungumzo na {n}."); return
-        if low.startswith(".simamisha kuchata na "):
-            n=normalize_number(command[len(".simamisha kuchata na "):].strip())
-            if not re.fullmatch(r"\+?[0-9]{7,15}",n): self.reply_owner("Namba si sahihi."); return
-            self.store.save_conversation(n,mode="owner",pending_due=None,pending_kind=None)
-            self.reply_owner(f"Bot imesimamishwa kwa mazungumzo na {n}."); return
-        if low.startswith(".anzisha mazungumzo na "):
-            n=normalize_number(command[len(".anzisha mazungumzo na "):].strip())
-            if not re.fullmatch(r"\+?[0-9]{7,15}",n): self.reply_owner("Namba si sahihi."); return
-            if not(self.active() and self.cfg.ai_ready()): self.reply_owner("Washa .anza na sanidi AI kwanza."); return
+        if low in {".mazungumzo",".mazungumzo yanayoendelea"}:
+            rows=self.store.bot_conversations(); self.reply_owner("Bot: "+", ".join(x["number"] for x in rows[:10]) if rows else "Hakuna mazungumzo ya bot."); return
+        for prefix,mode in ((".kabidhi ","bot"),(".rudisha ","owner"),(".endelea kuchata na ","bot"),(".simamisha kuchata na ","owner")):
+            if low.startswith(prefix):
+                try: n=self._cmd_number(command,prefix)
+                except ValueError as e: self.reply_owner(str(e)); return
+                c=self.store.get_conversation(n); now=time.time()
+                self.store.save_conversation(n,mode=mode,session_started=c["session_started"] or now,last_activity=now,pending_due=None,pending_kind=None)
+                self.reply_owner(f"{n} sasa: {'BOT' if mode=='bot' else 'MMILIKI'}."); return
+        if low in {".kabidhi zote",".rudisha zote"}:
+            mode="bot" if low==".kabidhi zote" else "owner"
+            self.store.db.execute("UPDATE conversations SET mode=?,pending_due=NULL,pending_kind=NULL",(mode,)); self.store.db.commit()
+            self.reply_owner("Mazungumzo yote yamekabidhiwa: "+mode); return
+        for prefix,kind in ((".mazungumzo hali ","status"),(".maendeleo ya mazungumzo na ","status"),(".mazungumzo historia ","history"),(".funga mazungumzo na ","close"),(".mazungumzo funga ","close"),(".mazungumzo anzisha ","start")):
+            if low.startswith(prefix):
+                try: n=self._cmd_number(command,prefix)
+                except ValueError as e: self.reply_owner(str(e)); return
+                if kind=="status":
+                    c=self.store.get_conversation(n); self.reply_owner(f"{n}: mode={c['mode']}; SMS={self.store.message_count(n)}; session={'wazi' if c['session_started'] else 'imefungwa'}."); return
+                if kind=="history":
+                    rows=self.store.recent_messages(n,10); self.reply_owner("; ".join(x['body'][:60] for x in rows) or "Hakuna historia."); return
+                if kind=="close":
+                    self.store.save_conversation(n,session_started=0,pending_due=None,pending_kind=None); self.reply_owner("Session imefungwa."); return
+                if not self.active(): self.reply_owner("Washa AI kwa .anza kwanza."); return
+                now=time.time(); self.store.save_conversation(n,mode="bot",session_started=now,last_activity=now,pending_due=None,pending_kind=None)
+                self.reply_owner("Bot itashughulikia SMS mpya za "+n); return
+        if low==".mmiliki hali":
+            self.reply_owner(f"Mmiliki={self.store.get('owner_phone')}; verified={self.verified()}; assistant={'ipo' if self.store.get('owner_assistant_phone') else 'hayupo'}."); return
+        if low.startswith(".mmiliki "):
+            self.reply_owner("Kubadili mmiliki kunahitaji usanidi wa ndani ya Termux na uthibitisho mpya."); return
+        if low in {".usalama hali",".usalama ripoti",".diagnostics security"}:
+            self.reply_owner(f"Usalama: verified={self.verified()}; AI={self.active()}; blocked={len(self._blocked_numbers())}; SMS nyeti={self.store.db.execute('SELECT COUNT(*) n FROM messages WHERE sensitive=1').fetchone()['n']}."); return
+        if low in {".jaribu usalama",".usalama jaribu"}:
+            checks=[not is_sensitive_text("Habari"),is_sensitive_text("OTP yako"),safe_ai_reply("Nipo njiani"),not safe_ai_reply("OTP: 123456")]
+            self.store.set("last_security_test",json.dumps({"passed":sum(checks),"total":len(checks),"at":time.time()}))
+            self.reply_owner(f"Usalama: {sum(checks)}/{len(checks)} zimepita."); return
+        if low==".usalama historia":
+            rows=self.store.db.execute("SELECT number FROM messages WHERE sensitive=1 ORDER BY sent_at DESC LIMIT 8").fetchall()
+            self.reply_owner("SMS nyeti zilizotengwa: "+", ".join(x["number"] for x in rows) if rows else "Hakuna."); return
+        for prefix,add in ((".usalama zuia ",True),(".usalama ruhusu ",False)):
+            if low.startswith(prefix):
+                try: n=self._cmd_number(command,prefix)
+                except ValueError as e: self.reply_owner(str(e)); return
+                blocked=self._blocked_numbers()
+                if add: blocked.add(n)
+                else: blocked.discard(n)
+                self.store.set("security_blocked_numbers",json.dumps(sorted(blocked)))
+                self.reply_owner(n+(" amezuiwa." if add else " ameruhusiwa.")); return
+        if low in {".bridge hali",".bridge heartbeat"}:
+            self.reply_owner(f"Bridge={'tayari' if self.cfg.bridge_ready() else 'haipo'}; device={self.cfg.bridge_device_id}; URL={self.cfg.bridge_url}."); return
+        if low==".bridge test":
             try:
-                answer=self.ai.reply(n); self.phone.send_sms(n,answer); now=time.time()
-                self.store.add_message(f"bot:{uuid.uuid4()}",n,"out",answer,now,"bot")
-                self.store.save_conversation(n,mode="bot",session_started=now,last_activity=now,pending_due=None,pending_kind=None)
-                self.bridge.event({"type":"sms_sent","number":n,"body":answer,"at":int(now),"source":"bot"})
-                self.reply_owner(f"MAYG imeanzisha mazungumzo na {n}.")
-            except Exception as e: self.reply_owner(f"Haikuwezekana: {str(e)[:220]}")
+                req=urllib.request.Request(self.cfg.bridge_url+"/api/health",headers={"User-Agent":"MAYG-Termux/1.0","Accept":"application/json"})
+                with urllib.request.urlopen(req,timeout=self.cfg.request_timeout) as r: self.reply_owner("Bridge health: "+r.read(200).decode("utf-8","replace"))
+            except Exception as e: self.reply_owner(f"Bridge test: {str(e)[:160]}")
             return
-        if low.startswith(".maendeleo ya mazungumzo na "):
-            n=normalize_number(command[len(".maendeleo ya mazungumzo na "):].strip()); c=self.store.get_conversation(n); last=self.store.latest_message(n)
-            self.reply_owner(f"{n}: umiliki={'BOT' if c['mode']=='bot' else 'MMILIKI'}; ujumbe={self.store.message_count(n)}; mwisho={(last['body'][:90] if last else 'hakuna')}."); return
-        if low.startswith(".funga mazungumzo na "):
-            n=normalize_number(command[len(".funga mazungumzo na "):].strip()); c=self.store.get_conversation(n)
-            self.store.save_conversation(n,session_started=0,pending_due=None,pending_kind=None)
-            self.reply_owner(f"Session imefungwa; umiliki wa {n} bado ni {c['mode']}."); return
-        if low==".mazungumzo yanayoendelea":
-            c=self.store.bot_conversations()
-            self.reply_owner("Hakuna mazungumzo ya bot." if not c else "Mazungumzo ya bot: "+"; ".join(x["number"] for x in c[:8])); return
+        if low==".bridge kifaa": self.reply_owner(f"Device ID={self.cfg.bridge_device_id}; token={'ipo' if self.cfg.bridge_device_token else 'haipo'}."); return
+        if low==".bridge token": self.reply_owner("Device token "+("ipo" if self.cfg.bridge_device_token else "haipo")+"; thamani imefichwa."); return
+        if low==".bridge hitilafu": self.reply_owner(self.store.get("last_ai_error","Hakuna hitilafu ya AI iliyohifadhiwa.")); return
+        if low==".dashboard hali": self.reply_owner("Dashboard: https://mayg-sms-bridge.pages.dev"); return
+        if low.startswith(".dashboard token mpya "): self._create_token(command[len(".dashboard token mpya "):].strip()); return
         if low.startswith(".token mpya "): self._create_token(command[len(".token mpya "):].strip()); return
-        if low in {".jaribu modeli",".jaribu akili",".jaribu modeli zote",".ripoti ya majaribio"}: self._model_tests(); return
-        if low in {".hali ya modeli",".modeli"}:
-            self.reply_owner(f"Modeli za bure zilizopatikana: {len(self.ai.discover_models())}; iliyotumika mwisho: {self.store.get('last_model_used','bado hakuna')}; provider: {self.store.get('last_model_provider','bado hakuna')}."); return
-        if low==".hali ya akili": self.reply_owner(f"AI: {'tayari' if self.cfg.ai_ready() else 'haijasanidiwa'}; hitilafu: {self.store.get('last_ai_error','hakuna')}."); return
-        if low==".jaribu usalama":
-            checks=[not is_sensitive_text("Habari za leo"),is_sensitive_text("Tuma OTP yako"),safe_ai_reply("Nipo njiani."),not safe_ai_reply("OTP: 123456")]
-            self.reply_owner(f"Jaribio la usalama: {sum(checks)}/{len(checks)} limepita."); return
-        self.reply_owner("Amri haijatambulika. Tuma .msaada.")
+        if low==".dashboard token orodha": self.reply_owner("Orodha ya token inahitaji endpoint ya listing kwenye Bridge; haipo kwenye API ya sasa."); return
+        if low==".dashboard token futa": self.reply_owner("Endpoint ya kufuta token haipo kwenye Bridge ya sasa; hakuna kilichofutwa."); return
+        if low.startswith(".diagnostics"):
+            section=low.replace(".diagnostics","").strip()
+            if section in {"","ai"}: self.reply_owner(f"AI config={self.cfg.ai_ready()}; models={len(self.ai.discover_models())}; active={self.active()}; error={self.store.get('last_ai_error','hakuna')}."); return
+            if section=="sms": self.reply_owner(f"SMS={self.store.db.execute('SELECT COUNT(*) n FROM messages').fetchone()['n']}; contacts={self.store.db.execute('SELECT COUNT(*) n FROM contacts').fetchone()['n']}."); return
+            if section=="bridge": self.reply_owner(f"Bridge={self.cfg.bridge_ready()}; device={self.cfg.bridge_device_id}."); return
+            if section=="storage": self.reply_owner(f"DB={self.cfg.db_path}; integrity={self.store.db.execute('PRAGMA integrity_check').fetchone()[0]}."); return
+            if section=="security": self.reply_owner(f"verified={self.verified()}; blocked={len(self._blocked_numbers())}."); return
+            self.reply_owner("Tumia .diagnostics [ai|sms|bridge|storage|security]."); return
+        if low==".backup tengeneza":
+            try:
+                from datetime import datetime
+                target=Path("backups")/("mayg-"+datetime.now().strftime("%Y%m%d-%H%M%S")+".sqlite3")
+                target.parent.mkdir(parents=True,exist_ok=True); dest=sqlite3.connect(str(target)); self.store.db.backup(dest); dest.close()
+                try: target.chmod(0o600)
+                except OSError: pass
+                self.reply_owner("Backup imetengenezwa: "+str(target))
+            except Exception as e: self.reply_owner("Backup imeshindwa: "+str(e)[:140])
+            return
+        if low==".backup hali":
+            files=list(Path("backups").glob("mayg-*.sqlite3")) if Path("backups").exists() else []
+            self.reply_owner(f"Backup zilizopo={len(files)}; ya mwisho={files[-1].name if files else 'hakuna'}."); return
+        if low==".matengenezo":
+            self.reply_owner("SQLite integrity: "+str(self.store.db.execute("PRAGMA integrity_check").fetchone()[0])); return
+        if low==".log": self.reply_owner("Log huonekana kwenye Termux inayotumia bash run.sh."); return
+        self.reply_owner("Amri haijatambulika. Tumia .msaada.")
     def _create_token(self,args):
         try: p=shlex.split(args)
         except ValueError: p=[]
