@@ -522,7 +522,8 @@ class AIEngine:
         if base:
             from .providers import configured_provider_credentials
             provider_id=next((x["id"] for x in configured_provider_credentials() if x["base_url"]==base),None)
-        candidates=self.discover_models(force=True,provider_id=provider_id)
+        candidates=(self.discover_models(force=True,provider_id=provider_id)
+                    if provider_id else self.discover_models(force=True))
         item=next((x for x in candidates if x["model"]==model and (not base or x["base"]==base)),None)
         if not item: raise ValueError("Modeli haipo kwenye orodha ya free models iliyogunduliwa.")
         answer=self._guarded_chat(item["base"],item["key"],item["model"],[
@@ -1146,7 +1147,8 @@ class MAYGBot:
                     base=str(p.get("base","")); model=str(p.get("model",""))
                     from .providers import configured_provider_credentials
                     provider_id=next((x["id"] for x in configured_provider_credentials() if x["base_url"]==base),None)
-                    candidates=self.ai.discover_models(force=True,provider_id=provider_id)
+                    candidates=(self.ai.discover_models(force=True,provider_id=provider_id)
+                                if provider_id else self.ai.discover_models(force=True))
                     item=next((x for x in candidates if x["base"]==base and x["model"]==model),None)
                     if not item: raise ValueError("Modeli haipo tena kwenye orodha ya modeli za bure.")
                     try: tested=json.loads(self.store.get("tested_free_models","[]"))
