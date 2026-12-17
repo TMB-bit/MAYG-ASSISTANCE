@@ -291,11 +291,18 @@ class AIEngine:
     def __init__(self,cfg,store):
         self.cfg=cfg; self.store=store
 
-    def discover_models(self, force=False):
+    def discover_models(self, force=False, provider_id=None):
         from .ai_manager import discover_free_models
-        from .providers import configured_openai_providers
+        from .providers import configured_openai_providers, provider_spec
         cache_key="free_model_candidates_v3"
+        provider_id=str(provider_id or "").strip().lower() or None
+        if provider_id:
+            spec=provider_spec(provider_id)
+            if spec["api_style"]!="openai":
+                return []
         configured=configured_openai_providers()
+        if provider_id:
+            configured=[item for item in configured if item["id"]==provider_id]
         try:
             saved=json.loads(self.store.get(cache_key,"{}"))
             if not force and time.time()-float(saved.get("checked_at",0)) < self.MODEL_CACHE_SECONDS:
@@ -1087,7 +1094,8 @@ class MAYGBot:
                     self._save_ai_env(updates)
                     result=json.dumps({"saved":True,"config":self._ai_config_snapshot()},ensure_ascii=False); ok=True
                 elif kind=="ai_models_list":
-                    candidates=self.ai.discover_models(force=True)
+                    selected_provider=str(p.get("provider","")).strip().lower() or None
+                    candidates=self.ai.discover_models(force=True,provider_id=selected_provider)
                     active=self.store.get("active_free_model","")
                     feedback=self.store.get("feedback_free_model","")
                     try: tested=json.loads(self.store.get("tested_free_models","[]"))
