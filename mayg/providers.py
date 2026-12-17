@@ -72,3 +72,18 @@ def save_provider(provider_id, api_key, base_url="", account_id="", env_path=".e
  os.environ.update({names["base_url"]:base_url,names["api_key"]:api_key})
  if spec["account_id_required"]: os.environ[names["account_id"]]=account_id
  return provider_summary(provider_id,{**values,names["api_key"]:api_key})
+
+
+def configured_openai_providers(env=None):
+ """Return configured OpenAI-compatible providers; pricing is verified separately by ai_manager."""
+ env=os.environ if env is None else env
+ configured=[]
+ for provider_id,spec in PROVIDERS.items():
+  if spec["api_style"]!="openai":
+   continue
+  names=env_names(provider_id)
+  base=str(env.get(names["base_url"],spec["base_url"])).strip().rstrip("/")
+  key=str(env.get(names["api_key"],"")).strip()
+  if base and key:
+   configured.append({"id":provider_id,"label":spec["label"],"base_url":base,"api_key":key})
+ return configured
