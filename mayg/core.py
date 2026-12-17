@@ -1260,6 +1260,20 @@ class MAYGBot:
                         updates={prefix+"_BASE_URL":base,prefix+"_API_KEY":key,prefix+"_MODEL":""}
                     self._save_ai_env(updates)
                     result=json.dumps({"saved":True,"config":self._ai_config_snapshot()},ensure_ascii=False); ok=True
+                elif kind=="ai_provider_validate":
+                    from .provider_catalog import validate_provider_credentials
+                    from .providers import provider_spec
+                    provider_id=str(p.get("provider","")).strip().lower()
+                    spec=provider_spec(provider_id)
+                    base_url=str(p.get("base_url","") or spec["base_url"]).strip().rstrip("/")
+                    free_tier=bool(p.get("free_tier",False))
+                    limit={"groq":20,"gemini":10,"cloudflare":3}.get(provider_id,30) if free_tier else 30
+                    self.store.reserve_ai_call(base_url,max_daily=limit,max_per_minute=12,usage_class="discovery")
+                    validation=validate_provider_credentials(
+                        provider_id,api_key=str(p.get("api_key","")),
+                        base_url=base_url,account_id=str(p.get("account_id","")),
+                        free_tier_enabled=free_tier,timeout=self.cfg.request_timeout)
+                    result=json.dumps(validation,ensure_ascii=False); ok=True
                 elif kind=="ai_provider_models_list":
                     selected_provider=str(p.get("provider","")).strip().lower()
                     result=json.dumps(self.ai.provider_catalog(selected_provider),ensure_ascii=False); ok=True
