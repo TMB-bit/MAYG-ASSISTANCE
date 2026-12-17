@@ -22,6 +22,14 @@ class ProviderCatalogTests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as d:
    with self.assertRaises(ValueError): save_provider("unknown","key",env_path=Path(d)/".env")
    with self.assertRaisesRegex(ValueError,"HTTPS"): save_provider("groq","key","http://example.com/v1",env_path=Path(d)/".env")
+ def test_free_tier_opt_in_is_explicit_and_provider_scoped(self):
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d)/".env"
+   result=save_provider("groq","gsk_test_key",free_tier=True,env_path=p)
+   self.assertTrue(result["free_tier_enabled"])
+   self.assertIn("MAYG_PROVIDER_GROQ_FREE_TIER=1",p.read_text())
+   with self.assertRaisesRegex(ValueError,"free-tier mode"):
+    save_provider("sambanova","sn-key",free_tier=True,env_path=p)
  def test_listing_never_returns_raw_key(self):
   rows=list_providers({"MAYG_PROVIDER_OPENROUTER_API_KEY":"or-secret-value"})
   self.assertNotIn("or-secret-value",str(rows))
