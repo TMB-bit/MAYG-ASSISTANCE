@@ -425,7 +425,7 @@ class AIEngine:
             if system_text:
                 body["systemInstruction"]={"parts":[{"text":system_text}]}
             url=base.rstrip("/")+"/models/"+quote(model_name,safe="-._~")+":generateContent"
-            headers["x-goog-api-key"]=key
+            headers["X-goog-api-key"]=key
 
         elif api_style=="cloudflare_workers_ai":
             account_id=str((profile or {}).get("account_id","")).strip()
@@ -486,6 +486,8 @@ class AIEngine:
             answer=" ".join(str(item.get("text","")) for item in answer
                             if isinstance(item,dict) and item.get("text"))
         if not isinstance(answer,str) or not answer.strip():
+            if api_style=="openai" and answer is None:
+                raise RuntimeError("Modeli imerudisha jibu tupu (content=null). Jaribu modeli nyingine.")
             raise RuntimeError("Modeli imerudisha jibu tupu. Jaribu modeli nyingine.")
         return answer.strip()
 
