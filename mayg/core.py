@@ -34,10 +34,16 @@ class Config:
             os.getenv("MAYG_DEVICE_TOKEN",""),os.getenv("MAYG_BRIDGE_ENROLLMENT_SECRET",""),
             max(5,min(90,int(os.getenv("MAYG_REQUEST_TIMEOUT","35")))))
     def ai_ready(self):
-        # Model IDs are discovered automatically from provider metadata.
+        # Legacy primary/backup and all six provider credentials are accepted as configuration.
         primary=bool(self.ai_primary_url and self.ai_primary_key)
         backup=bool(self.ai_backup_url and self.ai_backup_key)
-        return primary or backup
+        if primary or backup:
+            return True
+        try:
+            from .providers import configured_provider_credentials
+            return bool(configured_provider_credentials())
+        except Exception:
+            return False
     def bridge_ready(self): return bool(self.bridge_url and self.bridge_device_id and self.bridge_device_token)
 
 def normalize_number(value):
@@ -291,6 +297,17 @@ class AIEngine:
     def __init__(self,cfg,store):
         self.cfg=cfg; self.store=store
 
+    def provider_catalog(self, provider_id):
+        from .provider_catalog import discover_provider_catalog
+        from .providers import configured_provider_credentials, provider_spec
+        provider_id=str(provider_id or "").strip().lower()
+        provider_spec(provider_id)
+        profile=next((item for item in configured_provider_credentials() if item["id"]==provider_id),None)
+        if not profile:
+            raise RuntimeError("Weka API key ya provider hii kwanza.")
+        self.store.reserve_ai_call(profile["base_url"])
+        return discover_provider_catalog(provider_id,timeout=self.cfg.request_timeout)
+
     def discover_models(self, force=False, provider_id=None):
         from .ai_manager import discover_free_models
         from .providers import configured_openai_providers, provider_spec
@@ -501,7 +518,11 @@ class AIEngine:
         prompt=str(prompt or "").strip()
         if not prompt or len(prompt)>2000: raise ValueError("Andika swali lisilozidi herufi 2000.")
         if is_sensitive_text(prompt): raise ValueError("Usiweke OTP, PIN, password au taarifa za kifedha.")
-        candidates=self.discover_models(force=True)
+        provider_id=None
+        if base:
+            from .providers import configured_provider_credentials
+            provider_id=next((x["id"] for x in configured_provider_credentials() if x["base_url"]==base),None)
+        candidates=self.discover_models(force=True,provider_id=provider_id)
         item=next((x for x in candidates if x["model"]==model and (not base or x["base"]==base)),None)
         if not item: raise ValueError("Modeli haipo kwenye orodha ya free models iliyogunduliwa.")
         answer=self._guarded_chat(item["base"],item["key"],item["model"],[
@@ -1101,6 +1122,9 @@ class MAYGBot:
                         updates={prefix+"_BASE_URL":base,prefix+"_API_KEY":key,prefix+"_MODEL":""}
                     self._save_ai_env(updates)
                     result=json.dumps({"saved":True,"config":self._ai_config_snapshot()},ensure_ascii=False); ok=True
+                elif kind=="ai_provider_models_list":
+                    selected_provider=str(p.get("provider","")).strip().lower()
+                    result=json.dumps(self.ai.provider_catalog(selected_provider),ensure_ascii=False); ok=True
                 elif kind=="ai_models_list":
                     selected_provider=str(p.get("provider","")).strip().lower() or None
                     candidates=self.ai.discover_models(force=True,provider_id=selected_provider)
@@ -1120,7 +1144,9 @@ class MAYGBot:
                     result=json.dumps(tested,ensure_ascii=False); ok=True
                 elif kind=="ai_model_select":
                     base=str(p.get("base","")); model=str(p.get("model",""))
-                    candidates=self.ai.discover_models(force=True)
+                    from .providers import configured_provider_credentials
+                    provider_id=next((x["id"] for x in configured_provider_credentials() if x["base_url"]==base),None)
+                    candidates=self.ai.discover_models(force=True,provider_id=provider_id)
                     item=next((x for x in candidates if x["base"]==base and x["model"]==model),None)
                     if not item: raise ValueError("Modeli haipo tena kwenye orodha ya modeli za bure.")
                     try: tested=json.loads(self.store.get("tested_free_models","[]"))
