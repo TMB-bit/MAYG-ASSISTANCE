@@ -49,6 +49,34 @@ class ConfiguredProviderDiscoveryTests(unittest.TestCase):
             self.assertEqual(candidates[0]["base"], "https://api.groq.com/openai/v1")
             store.close()
 
+    def test_provider_scoped_discovery_filters_global_cache(self):
+        import json
+        import time
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(directory + "/mayg.sqlite3")
+            cfg = SimpleNamespace(
+                ai_primary_url="", ai_primary_key="", ai_backup_url="", ai_backup_key="",
+                request_timeout=10,
+            )
+            engine = AIEngine(cfg, store)
+            providers = [
+                {"id": "openrouter", "label": "OpenRouter",
+                 "base_url": "https://openrouter.ai/api/v1", "api_key": "or-secret"},
+                {"id": "groq", "label": "Groq",
+                 "base_url": "https://api.groq.com/openai/v1", "api_key": "groq-secret"},
+            ]
+            store.set("free_model_candidates_v3", json.dumps({
+                "checked_at": time.time(),
+                "models": [
+                    {"base": "https://openrouter.ai/api/v1", "model": "or/free", "provider": "OpenRouter"},
+                    {"base": "https://api.groq.com/openai/v1", "model": "groq/free", "provider": "Groq"},
+                ],
+            }))
+            with patch("mayg.providers.configured_openai_providers", return_value=providers):
+                candidates = engine.discover_models(provider_id="groq")
+            self.assertEqual([item["model"] for item in candidates], ["groq/free"])
+            store.close()
+
     def test_ai_engine_queries_configured_compatible_providers(self):
         with tempfile.TemporaryDirectory() as directory:
             store = Store(directory + "/mayg.sqlite3")
