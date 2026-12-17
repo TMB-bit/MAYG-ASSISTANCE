@@ -1253,6 +1253,16 @@ class MAYGBot:
                     self.store.set("feedback_free_model","")
                     self.store.set("tested_free_models","[]")
                     result=json.dumps({"saved":True,"provider":summary},ensure_ascii=False); ok=True
+                elif kind=="ai_provider_delete":
+                    from .providers import delete_provider
+                    provider_id=str(p.get("provider","")).strip().lower()
+                    summary=delete_provider(provider_id,env_path=".env")
+                    self.store.set("free_model_candidates_v2","{}")
+                    self.store.set("free_model_candidates_v3","{}")
+                    self.store.set("active_free_model","")
+                    self.store.set("feedback_free_model","")
+                    self.store.set("tested_free_models","[]")
+                    result=json.dumps({"deleted":True,"provider":summary},ensure_ascii=False); ok=True
                 elif kind=="ai_config_get":
                     result=json.dumps(self._ai_config_snapshot(),ensure_ascii=False); ok=True
                 elif kind=="ai_config_reveal":
