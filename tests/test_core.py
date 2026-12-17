@@ -816,7 +816,7 @@ class AIMultiModelFallbackTests(unittest.TestCase):
             store = Store(directory + "/cache.sqlite3")
             engine = AIEngine(SimpleNamespace(request_timeout=10), store)
             for scope in ("all", "openrouter", "groq", "gemini", "cloudflare", "sambanova", "cohere"):
-                store.set("free_model_candidates_v4:" + scope, "{\\"checked_at\\":9999999999}")
+                store.set("free_model_candidates_v4:" + scope, '{"checked_at":9999999999}')
             engine.invalidate_model_cache()
             for scope in ("all", "openrouter", "groq", "gemini", "cloudflare", "sambanova", "cohere"):
                 self.assertEqual(store.get("free_model_candidates_v4:" + scope), "{}")
