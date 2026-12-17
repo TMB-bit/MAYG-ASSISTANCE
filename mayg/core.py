@@ -542,7 +542,15 @@ class MAYGBot:
             m=parse_sms(raw)
             if is_allowed_phone_number(m["number"]) and m["body"]:
                 origin="owner_manual" if m["direction"]=="out" else "contact"
+                if m["direction"]=="out" and self.store.has_bot_echo(m["number"],m["body"],m["sent_at"]):
+                    origin="bot_echo"
                 self.store.add_message(m["id"],m["number"],m["direction"],m["body"],m["sent_at"],origin,is_sensitive_text(m["body"])); count+=1
+        # Upgrade messages imported by older MAYG versions so they can contribute to style learning.
+        rows=self.store.db.execute("SELECT id,number,body,sent_at FROM messages WHERE direction='out' AND origin='import'").fetchall()
+        for row in rows:
+            origin="bot_echo" if self.store.has_bot_echo(row["number"],row["body"],row["sent_at"]) else "owner_manual"
+            self.store.db.execute("UPDATE messages SET origin=? WHERE id=?",(origin,row["id"]))
+        if rows: self.store.db.commit()
         return count
     def _handle_owner(self,body,sender=None,role="owner"):
         previous=getattr(self,"_reply_recipient",None)
