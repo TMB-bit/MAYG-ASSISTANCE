@@ -1094,10 +1094,16 @@ class MAYGBot:
                 elif kind=="ai_config_get":
                     result=json.dumps(self._ai_config_snapshot(),ensure_ascii=False); ok=True
                 elif kind=="ai_config_reveal":
-                    slot=str(p.get("slot","primary"))
-                    if slot not in ("primary","backup"): raise ValueError("Provider si sahihi.")
-                    secret=self.cfg.ai_primary_key if slot=="primary" else self.cfg.ai_backup_key
-                    if not secret: raise RuntimeError("Hakuna API key iliyohifadhiwa kwa provider hii.")
+                    provider_id=str(p.get("provider","")).strip().lower()
+                    if provider_id:
+                        from .providers import env_names, provider_spec
+                        provider_spec(provider_id)
+                        secret=os.getenv(env_names(provider_id)["api_key"],"")
+                    else:
+                        slot=str(p.get("slot","primary"))
+                        if slot not in ("primary","backup"): raise ValueError("Provider si sahihi.")
+                        secret=self.cfg.ai_primary_key if slot=="primary" else self.cfg.ai_backup_key
+                    if not secret: raise RuntimeError("Hakuna API key iliyohifadhiwa kwa provider huyu.")
                     result=secret; ok=True
                 elif kind=="ai_config_update":
                     slot=str(p.get("slot","primary"))
@@ -1123,13 +1129,6 @@ class MAYGBot:
                         updates={prefix+"_BASE_URL":base,prefix+"_API_KEY":key,prefix+"_MODEL":""}
                     self._save_ai_env(updates)
                     result=json.dumps({"saved":True,"config":self._ai_config_snapshot()},ensure_ascii=False); ok=True
-                elif kind=="ai_provider_reveal":
-                    from .providers import env_names, provider_spec
-                    provider_id=str(p.get("provider","")).strip().lower()
-                    provider_spec(provider_id)
-                    secret=os.getenv(env_names(provider_id)["api_key"],"")
-                    if not secret: raise RuntimeError("Hakuna API key iliyohifadhiwa kwa provider huyu.")
-                    result=secret; ok=True
                 elif kind=="ai_provider_models_list":
                     selected_provider=str(p.get("provider","")).strip().lower()
                     result=json.dumps(self.ai.provider_catalog(selected_provider),ensure_ascii=False); ok=True
