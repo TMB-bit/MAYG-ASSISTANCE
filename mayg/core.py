@@ -378,7 +378,7 @@ class AIEngine:
             seen_bases.add(base)
             try:
                 limit={"groq":20,"gemini":10,"cohere":10,"cloudflare":3}.get(profile["id"],30) if profile.get("free_tier_enabled") else 30
-                self.store.reserve_ai_call(base,max_daily=limit)
+                self.store.reserve_ai_call(base,max_daily=limit,max_per_minute=12)
                 catalog=discover_provider_catalog(profile["id"],timeout=self.cfg.request_timeout)
             except (RuntimeError,ValueError):
                 continue
