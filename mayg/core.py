@@ -192,7 +192,19 @@ class Store:
             usage_filter = "(provider LIKE 'chat:%' OR (provider NOT LIKE 'chat:%' AND provider NOT LIKE 'discovery:%'))"
         else:
             usage_filter = "provider LIKE 'discovery:%'"
-        minute=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE " + usage_filter + " AND created_at>=?",(now-60,)).fetchone()["n"])
+        if usage_class == "discovery":
+            # Catalog discovery is scoped per provider. Searching Gemini must not
+            # consume the minute budget for OpenRouter, Groq, or another provider.
+            minute=int(self.db.execute(
+                "SELECT COUNT(*) n FROM ai_usage WHERE provider=? AND created_at>=?",
+                (usage_provider, now-60)
+            ).fetchone()["n"])
+        else:
+            # Chat generation keeps its shared global minute guard.
+            minute=int(self.db.execute(
+                "SELECT COUNT(*) n FROM ai_usage WHERE " + usage_filter + " AND created_at>=?",
+                (now-60,)
+            ).fetchone()["n"])
         daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE " + usage_filter + " AND created_at>=?",(day_start,)).fetchone()["n"])
         provider_daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE provider IN (?,?,?) AND created_at>=?",("chat:"+provider,"discovery:"+provider,provider,day_start)).fetchone()["n"])
         if minute>=max(1,int(max_per_minute)): raise RuntimeError(f"Kikomo cha ulinzi: maombi {max_per_minute} kwa dakika yamefikiwa.")
