@@ -49,6 +49,30 @@ class ConfiguredProviderDiscoveryTests(unittest.TestCase):
             self.assertEqual(candidates[0]["base"], "https://api.groq.com/openai/v1")
             store.close()
 
+    def test_forced_provider_scoped_discovery_excludes_primary_and_backup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(directory + "/mayg.sqlite3")
+            cfg = SimpleNamespace(
+                ai_primary_url="https://primary.example/v1", ai_primary_key="primary-secret",
+                ai_backup_url="https://backup.example/v1", ai_backup_key="backup-secret",
+                request_timeout=10,
+            )
+            engine = AIEngine(cfg, store)
+            providers = [
+                {"id": "groq", "label": "Groq",
+                 "base_url": "https://api.groq.com/openai/v1", "api_key": "groq-secret"},
+            ]
+            queried = []
+            def discover(base, key, timeout):
+                queried.append((base, key))
+                return ["groq/free"] if "groq.com" in base else ["not-allowed/free"]
+            with patch("mayg.providers.configured_openai_providers", return_value=providers), \\
+                 patch("mayg.ai_manager.discover_free_models", side_effect=discover):
+                candidates = engine.discover_models(force=True, provider_id="groq")
+            self.assertEqual(queried, [("https://api.groq.com/openai/v1", "groq-secret")])
+            self.assertEqual([item["model"] for item in candidates], ["groq/free"])
+            store.close()
+
     def test_provider_scoped_discovery_filters_global_cache(self):
         import json
         import time
