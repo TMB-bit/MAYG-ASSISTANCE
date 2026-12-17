@@ -176,7 +176,7 @@ class Store:
             (base,model,int(bool(ok)),int(not ok),int(latency_ms),time.time() if ok else None,str(error)[:180]))
         self.db.execute("DELETE FROM ai_logs WHERE created_at<?",(time.time()-90*86400,))
         self.db.commit()
-    def reserve_ai_call(self,provider,now=None,max_daily=30):
+    def reserve_ai_call(self,provider,now=None,max_daily=30,max_per_minute=4):
         """Conservative local usage guard. Failed calls count because the provider may bill them."""
         now=float(now if now is not None else time.time())
         provider=str(provider or "unknown")[:240]
@@ -188,7 +188,7 @@ class Store:
         minute=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE created_at>=?",(now-60,)).fetchone()["n"])
         daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE created_at>=?",(day_start,)).fetchone()["n"])
         provider_daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE provider=? AND created_at>=?",(provider,day_start)).fetchone()["n"])
-        if minute>=4: raise RuntimeError("Kikomo cha ulinzi: maombi 4 kwa dakika yamefikiwa.")
+        if minute>=max(1,int(max_per_minute)): raise RuntimeError(f"Kikomo cha ulinzi: maombi {max_per_minute} kwa dakika yamefikiwa.")
         if provider_daily>=max(1,int(max_daily)): raise RuntimeError(f"Kikomo cha ulinzi: provider amefikia maombi {max_daily} kwa siku.")
         if daily>=60: raise RuntimeError("Kikomo cha ulinzi: MAYG imefikia maombi 60 ya AI kwa siku.")
         self.db.execute("INSERT INTO ai_usage(provider,created_at) VALUES(?,?)",(provider,now))
@@ -306,7 +306,7 @@ class AIEngine:
         if not profile:
             raise RuntimeError("Weka API key ya provider hii kwanza.")
         limit={"groq":20,"gemini":10,"cohere":10,"cloudflare":3}.get(provider_id,30) if profile.get("free_tier_enabled") else 30
-        self.store.reserve_ai_call(profile["base_url"],max_daily=limit)
+        self.store.reserve_ai_call(profile["base_url"],max_daily=limit,max_per_minute=12)
         return discover_provider_catalog(provider_id,timeout=self.cfg.request_timeout)
 
     def discover_models(self, force=False, provider_id=None):
@@ -362,7 +362,7 @@ class AIEngine:
                 # Both discovery and generation are counted against the local guard.
                 profile=next((x for x in openai_profiles if x["base_url"]==base),None)
                 limit={"groq":20}.get(profile["id"],30) if profile and profile.get("free_tier_enabled") else 30
-                self.store.reserve_ai_call(base,max_daily=limit)
+                self.store.reserve_ai_call(base,max_daily=limit,max_per_minute=12)
                 discovered=discover_free_models(base,key,self.cfg.request_timeout)
             except RuntimeError:
                 continue
@@ -614,7 +614,13 @@ class AIEngine:
         random.shuffle(candidates)
         candidates.sort(key=lambda x: 0 if x["base"]+"|"+x["model"]==active_id else 1)
         errors=[]
+        # Playground is a single-model test with one cross-provider fallback.
+        selected=[]; seen_providers=set()
         for item in candidates:
+            if item["base"] in seen_providers: continue
+            selected.append(item); seen_providers.add(item["base"])
+            if len(selected)>=2: break
+        for item in selected:
             try:
                 answer=self._guarded_chat(item["base"],item["key"],item["model"],[
                     {"role":"system","content":"Wewe ni MAYG AI Playground. Jibu swali la mtumiaji kwa Kiswahili au lugha aliyotumia. Hili ni jaribio la mazungumzo; usitume SMS, usidai umefanya vitendo kwenye simu, na usiombe siri."},
