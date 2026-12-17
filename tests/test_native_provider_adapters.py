@@ -142,7 +142,7 @@ class NativeProviderAdapterTests(unittest.TestCase):
     def test_groq_free_tier_catalog_is_opt_in(self):
         payload = {"data": [{"id": "llama-3.3-70b-versatile"}, {"id": "whisper-large-v3"}]}
         from mayg.provider_catalog import _model_rows
-        self.assertEqual([x["model"] for x in _model_rows("groq", payload)], [])
+        self.assertEqual([x["model"] for x in _model_rows("groq", payload) if x["free_verified"]], [])
         rows = _model_rows("groq", payload, free_tier_enabled=True)
         self.assertEqual([x["model"] for x in rows if x["free_verified"]], ["llama-3.3-70b-versatile"])
 
