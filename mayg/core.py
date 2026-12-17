@@ -264,7 +264,7 @@ class AIEngine:
 
     def discover_models(self, force=False):
         from .ai_manager import discover_free_models
-        cache_key="free_model_candidates"
+        cache_key="free_model_candidates_v2"
         try:
             saved=json.loads(self.store.get(cache_key,"{}"))
             if not force and time.time()-float(saved.get("checked_at",0)) < self.MODEL_CACHE_SECONDS:
