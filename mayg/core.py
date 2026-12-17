@@ -72,6 +72,9 @@ class Store:
           model TEXT NOT NULL DEFAULT '',provider TEXT NOT NULL DEFAULT '',ok INTEGER NOT NULL,
           latency_ms INTEGER NOT NULL DEFAULT 0,error TEXT NOT NULL DEFAULT '',created_at REAL NOT NULL);
         CREATE INDEX IF NOT EXISTS idx_ai_logs_time ON ai_logs(created_at);
+        CREATE TABLE IF NOT EXISTS ai_usage(id INTEGER PRIMARY KEY AUTOINCREMENT,provider TEXT NOT NULL,created_at REAL NOT NULL);
+        CREATE INDEX IF NOT EXISTS idx_ai_usage_time ON ai_usage(created_at);
+        CREATE TABLE IF NOT EXISTS ai_provider_cooldowns(provider TEXT PRIMARY KEY,until_ts REAL NOT NULL,reason TEXT NOT NULL DEFAULT '');
         """); self.db.commit()
     def close(self): self.db.close()
     def get(self,key,default=""):
@@ -167,6 +170,32 @@ class Store:
             (base,model,int(bool(ok)),int(not ok),int(latency_ms),time.time() if ok else None,str(error)[:180]))
         self.db.execute("DELETE FROM ai_logs WHERE created_at<?",(time.time()-90*86400,))
         self.db.commit()
+    def reserve_ai_call(self,provider,now=None):
+        """Conservative local usage guard. Failed calls count because the provider may bill them."""
+        now=float(now if now is not None else time.time())
+        provider=str(provider or "unknown")[:240]
+        day_start=int(now//86400)*86400
+        self.db.execute("DELETE FROM ai_usage WHERE created_at<?",(now-2*86400,))
+        cooldown=self.db.execute("SELECT until_ts,reason FROM ai_provider_cooldowns WHERE provider=?",(provider,)).fetchone()
+        if cooldown and float(cooldown["until_ts"])>now:
+            raise RuntimeError("Provider imesimamishwa kwa ulinzi wa matumizi hadi cooldown iishe.")
+        minute=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE created_at>=?",(now-60,)).fetchone()["n"])
+        daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE created_at>=?",(day_start,)).fetchone()["n"])
+        provider_daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE provider=? AND created_at>=?",(provider,day_start)).fetchone()["n"])
+        if minute>=4: raise RuntimeError("Kikomo cha ulinzi: maombi 4 kwa dakika yamefikiwa.")
+        if provider_daily>=30: raise RuntimeError("Kikomo cha ulinzi: provider amefikia maombi 30 kwa siku.")
+        if daily>=60: raise RuntimeError("Kikomo cha ulinzi: MAYG imefikia maombi 60 ya AI kwa siku.")
+        self.db.execute("INSERT INTO ai_usage(provider,created_at) VALUES(?,?)",(provider,now))
+        self.db.commit()
+
+    def cooldown_ai_provider(self,provider,seconds=3600,reason=""):
+        provider=str(provider or "unknown")[:240]
+        until=time.time()+max(60,int(seconds))
+        self.db.execute("INSERT INTO ai_provider_cooldowns(provider,until_ts,reason) VALUES(?,?,?) "
+                        "ON CONFLICT(provider) DO UPDATE SET until_ts=excluded.until_ts,reason=excluded.reason",
+                        (provider,until,str(reason)[:160]))
+        self.db.commit()
+
     def ai_health(self):
         rows=self.db.execute("SELECT model,provider,ok,latency_ms,error,created_at FROM ai_logs ORDER BY id DESC LIMIT 20").fetchall()
         stats=self.db.execute("""SELECT model,SUM(successes) successes,SUM(failures) failures,
@@ -257,7 +286,7 @@ def safe_ai_reply(text):
 class AIEngine:
     MODEL_CACHE_SECONDS = 6 * 60 * 60
     LIVE_REPLY_TIMEOUT_SECONDS = 15
-    LIVE_REPLY_MAX_MODELS = 3
+    LIVE_REPLY_MAX_MODELS = 2
 
     def __init__(self,cfg,store):
         self.cfg=cfg; self.store=store
@@ -352,6 +381,18 @@ class AIEngine:
             msgs.append({"role":role,"content":f"{prefix}: {m['body']}"})
         return msgs
 
+    def _guarded_chat(self,base,key,model,messages,timeout=None):
+        self.store.reserve_ai_call(base)
+        try:
+            return self._chat(base,key,model,messages,timeout=timeout)
+        except RuntimeError as exc:
+            message=str(exc)
+            if "HTTP 429" in message or "HTTP 402" in message or "payment" in message.lower():
+                self.store.cooldown_ai_provider(base,3600,message)
+            elif "HTTP 5" in message:
+                self.store.cooldown_ai_provider(base,120,message)
+            raise
+
     def reply(self,number,new_message=None):
         msgs=self.messages_for(number,new_message)
         candidates=self.discover_models()
@@ -369,7 +410,7 @@ class AIEngine:
         for item in candidates[:self.LIVE_REPLY_MAX_MODELS]:
             started=time.monotonic()
             try:
-                answer=self._chat(item["base"],item["key"],item["model"],msgs,
+                answer=self._guarded_chat(item["base"],item["key"],item["model"],msgs,
                                   timeout=min(self.cfg.request_timeout,self.LIVE_REPLY_TIMEOUT_SECONDS))
                 if not safe_ai_reply(answer): raise RuntimeError("Jibu limezuiwa na ukaguzi wa usalama.")
                 latency=int((time.monotonic()-started)*1000)
@@ -449,7 +490,7 @@ class AIEngine:
         if not prompt or len(prompt)>2000: raise ValueError("Andika swali lisilozidi herufi 2000.")
         if is_sensitive_text(prompt): raise ValueError("Usiweke OTP, PIN, password au taarifa za kifedha.")
         candidates=self.discover_models(force=True)
-        offset=max(0,int(offset)); batch=candidates[offset:offset+max(1,min(25,int(limit)))]
+        offset=max(0,int(offset)); batch=candidates[offset:offset+max(1,min(3,int(limit)))]
         results=[]
         for item in batch:
             try:
