@@ -136,49 +136,51 @@ def setup_wizard():
         if __import__("re").fullmatch(r"\+[1-9][0-9]{7,14}", owner):
             break
         print("Tumia muundo wa kimataifa, mfano +2557XXXXXXXX.")
-    while True:
-        api_url = _ask_required("API Base URL [https://openrouter.ai/api/v1]: ", default="https://openrouter.ai/api/v1")
-        if _valid_https_url(api_url):
-            break
-        print("API URL lazima ianze na https://.")
-    api_key = _ask_required("API Key (haitaonekana): ", secret=True)
-    backup_url = input("Backup API Base URL (Enter kuruka): ").strip().rstrip("/")
+    print("Unaweza kusanidi provider sita baadaye kupitia Dashboard > AI > Provider Manager.")
+    api_url = input("Legacy OpenAI-compatible API Base URL (optional; Enter kuruka): ").strip().rstrip("/")
+    api_key = ""
+    if api_url:
+        if not _valid_https_url(api_url):
+            raise ValueError("API URL lazima ianze na https://. Anzisha setup tena.")
+        api_key = _ask_required("Legacy API Key (haitaonekana): ", secret=True)
+    backup_url = input("Legacy Backup API Base URL (optional; Enter kuruka): ").strip().rstrip("/")
     backup_key = ""
     if backup_url:
         if not _valid_https_url(backup_url):
             raise ValueError("Backup API URL lazima ianze na https://. Anzisha setup tena.")
-        backup_key = _ask_required("Backup API Key (haitaonekana): ", secret=True)
+        backup_key = _ask_required("Legacy Backup API Key (haitaonekana): ", secret=True)
     bridge_url = _ask_required("Cloudflare Worker URL [https://mayg-sms-bridge.mwiseco2025.workers.dev]: ", default="https://mayg-sms-bridge.mwiseco2025.workers.dev").rstrip("/")
     if not _valid_https_url(bridge_url):
         raise ValueError("Cloudflare Worker URL lazima ianze na https://. Anzisha setup tena.")
     bridge_device_id = input("Device ID [mayg-android-01]: ").strip() or "mayg-android-01"
     bridge_device_token = secrets.token_urlsafe(32)
     enrollment_secret = _ask_required("MAYG Bridge Enrollment Secret (haitaonekana): ", secret=True)
-    values = {
+    # Preserve any existing provider credentials when the wizard is run again.
+    values = _read_env_values()
+    values.update({
         "MAYG_OWNER_PHONE": owner,
-        "MAYG_DB_PATH": "data/mayg.sqlite3",
-        "MAYG_POLL_SECONDS": "5",
-        "MAYG_SMS_BATCH_SIZE": "100",
-        "MAYG_REQUEST_TIMEOUT": "35",
-        "AI_PRIMARY_BASE_URL": api_url.rstrip("/"),
-        "AI_PRIMARY_API_KEY": api_key,
-        "AI_PRIMARY_MODEL": "",
-        "AI_BACKUP_BASE_URL": backup_url,
-        "AI_BACKUP_API_KEY": backup_key,
-        "AI_BACKUP_MODEL": "",
+        "MAYG_DB_PATH": values.get("MAYG_DB_PATH", "data/mayg.sqlite3"),
+        "MAYG_POLL_SECONDS": values.get("MAYG_POLL_SECONDS", "5"),
+        "MAYG_SMS_BATCH_SIZE": values.get("MAYG_SMS_BATCH_SIZE", "100"),
+        "MAYG_REQUEST_TIMEOUT": values.get("MAYG_REQUEST_TIMEOUT", "35"),
         "MAYG_BRIDGE_URL": bridge_url,
         "MAYG_DEVICE_ID": bridge_device_id,
         "MAYG_DEVICE_TOKEN": bridge_device_token,
         "MAYG_BRIDGE_ENROLLMENT_SECRET": enrollment_secret,
-    }
-    lines = ["# MAYG configuration; keep this file private."]
-    lines.extend(f"{key}={value}" for key, value in values.items())
-    path = Path(".env")
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    try:
-        path.chmod(0o600)
-    except OSError:
-        print("ONYO: Haikuwezekana kuweka ruhusa 600 kwenye .env.")
+    })
+    if api_url:
+        values.update({
+            "AI_PRIMARY_BASE_URL": api_url,
+            "AI_PRIMARY_API_KEY": api_key,
+            "AI_PRIMARY_MODEL": "",
+        })
+    if backup_url:
+        values.update({
+            "AI_BACKUP_BASE_URL": backup_url,
+            "AI_BACKUP_API_KEY": backup_key,
+            "AI_BACKUP_MODEL": "",
+        })
+    _write_env_values(values)
     print("\nMipangilio imehifadhiwa kwenye .env.")
     print("Device Token imetengenezwa moja kwa moja; usiishiriki hadharani.")
     load_dotenv()
@@ -250,8 +252,8 @@ def main():
         setup_wizard()
     load_dotenv()
     cfg = Config.from_env()
-    if not cfg.owner_phone or not cfg.ai_ready() or not cfg.bridge_ready() or not cfg.bridge_enrollment_secret:
-        raise RuntimeError("Usanidi haujakamilika. Hakikisha owner phone, AI API URL/Key, Bridge URL, Device Token na Enrollment Secret vipo kwenye .env.")
+    if not cfg.owner_phone or not cfg.bridge_ready() or not cfg.bridge_enrollment_secret:
+        raise RuntimeError("Usanidi haujakamilika. Hakikisha owner phone, Bridge URL, Device Token na Enrollment Secret vipo kwenye .env. AI provider unaweza kusanidi kupitia Dashboard baada ya Bridge kuunganishwa.")
     bot = MAYGBot(cfg)
     try:
         bot.run()
