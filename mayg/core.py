@@ -407,7 +407,7 @@ class AIEngine:
             model_name=str(model)
             if model_name.startswith("models/"):
                 model_name=model_name[7:]
-            system_text="\\n\\n".join(str(item.get("content","")) for item in messages
+            system_text="\n\n".join(str(item.get("content","")) for item in messages
                                          if item.get("role")=="system" and item.get("content"))
             contents=[]
             for item in messages:
