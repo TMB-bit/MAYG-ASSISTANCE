@@ -187,13 +187,19 @@ class Store:
             raise RuntimeError("Provider imesimamishwa kwa ulinzi wa matumizi hadi cooldown iishe.")
         usage_class = "discovery" if usage_class == "discovery" else "chat"
         usage_provider = usage_class + ":" + provider
-        minute=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE provider LIKE ? AND created_at>=?",(usage_class + ":%",now-60)).fetchone()["n"])
-        daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE provider LIKE ? AND created_at>=?",(usage_class + ":%",day_start)).fetchone()["n"])
+        if usage_class == "chat":
+            # Count untagged historical rows as chat so upgrades cannot reset the safety budget.
+            usage_filter = "(provider LIKE 'chat:%' OR (provider NOT LIKE 'chat:%' AND provider NOT LIKE 'discovery:%'))"
+        else:
+            usage_filter = "provider LIKE 'discovery:%'"
+        minute=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE " + usage_filter + " AND created_at>=?",(now-60,)).fetchone()["n"])
+        daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE " + usage_filter + " AND created_at>=?",(day_start,)).fetchone()["n"])
         provider_daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE provider IN (?,?,?) AND created_at>=?",("chat:"+provider,"discovery:"+provider,provider,day_start)).fetchone()["n"])
         if minute>=max(1,int(max_per_minute)): raise RuntimeError(f"Kikomo cha ulinzi: maombi {max_per_minute} kwa dakika yamefikiwa.")
         if provider_daily>=max(1,int(max_daily)): raise RuntimeError(f"Kikomo cha ulinzi: provider amefikia maombi {max_daily} kwa siku.")
         daily_limit=120 if usage_class=="discovery" else 60
-        if daily>=daily_limit: raise RuntimeError(f"Kikomo cha ulinzi: MAYG imefikia maombi {daily_limit} ya {usage_class} kwa siku.")
+        daily_label = "discovery" if usage_class=="discovery" else "AI"
+        if daily>=daily_limit: raise RuntimeError(f"Kikomo cha ulinzi: MAYG imefikia maombi {daily_limit} ya {daily_label} kwa siku.")
         self.db.execute("INSERT INTO ai_usage(provider,created_at) VALUES(?,?)",(usage_provider,now))
         self.db.commit()
 
