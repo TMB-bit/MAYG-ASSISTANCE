@@ -185,32 +185,29 @@ class Store:
         cooldown=self.db.execute("SELECT until_ts,reason FROM ai_provider_cooldowns WHERE provider=?",(provider,)).fetchone()
         if cooldown and float(cooldown["until_ts"])>now:
             raise RuntimeError("Provider imesimamishwa kwa ulinzi wa matumizi hadi cooldown iishe.")
-        usage_class = "discovery" if usage_class == "discovery" else "chat"
+        usage_class = usage_class if usage_class in ("discovery", "playground") else "chat"
         usage_provider = usage_class + ":" + provider
         if usage_class == "chat":
-            # Count untagged historical rows as chat so upgrades cannot reset the safety budget.
-            usage_filter = "(provider LIKE 'chat:%' OR (provider NOT LIKE 'chat:%' AND provider NOT LIKE 'discovery:%'))"
+            # Preserve the historical SMS/chat budget while excluding new isolated classes.
+            usage_filter = "(provider LIKE 'chat:%' OR (provider NOT LIKE 'chat:%' AND provider NOT LIKE 'discovery:%' AND provider NOT LIKE 'playground:%'))"
         else:
-            usage_filter = "provider LIKE 'discovery:%'"
-        if usage_class == "discovery":
-            # Catalog discovery is scoped per provider. Searching Gemini must not
-            # consume the minute budget for OpenRouter, Groq, or another provider.
+            usage_filter = "provider LIKE '" + usage_class + ":%'"
+        if usage_class in ("discovery", "playground"):
             minute=int(self.db.execute(
                 "SELECT COUNT(*) n FROM ai_usage WHERE provider=? AND created_at>=?",
                 (usage_provider, now-60)
             ).fetchone()["n"])
         else:
-            # Chat generation keeps its shared global minute guard.
             minute=int(self.db.execute(
                 "SELECT COUNT(*) n FROM ai_usage WHERE " + usage_filter + " AND created_at>=?",
                 (now-60,)
             ).fetchone()["n"])
         daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE " + usage_filter + " AND created_at>=?",(day_start,)).fetchone()["n"])
-        provider_daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE provider IN (?,?,?) AND created_at>=?",("chat:"+provider,"discovery:"+provider,provider,day_start)).fetchone()["n"])
+        provider_daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE provider IN (?,?,?,?) AND created_at>=?",("chat:"+provider,"discovery:"+provider,"playground:"+provider,provider,day_start)).fetchone()["n"])
         if minute>=max(1,int(max_per_minute)): raise RuntimeError(f"Kikomo cha ulinzi: maombi {max_per_minute} kwa dakika yamefikiwa.")
         if provider_daily>=max(1,int(max_daily)): raise RuntimeError(f"Kikomo cha ulinzi: provider amefikia maombi {max_daily} kwa siku.")
-        daily_limit=120 if usage_class=="discovery" else 60
-        daily_label = "discovery" if usage_class=="discovery" else "AI"
+        daily_limit={"discovery":120,"playground":30,"chat":60}[usage_class]
+        daily_label={"discovery":"discovery","playground":"Playground","chat":"AI"}[usage_class]
         if daily>=daily_limit: raise RuntimeError(f"Kikomo cha ulinzi: MAYG imefikia maombi {daily_limit} ya {daily_label} kwa siku.")
         self.db.execute("INSERT INTO ai_usage(provider,created_at) VALUES(?,?)",(usage_provider,now))
         self.db.commit()
@@ -564,10 +561,13 @@ class AIEngine:
             msgs.append({"role":role,"content":f"{prefix}: {m['body']}"})
         return msgs
 
-    def _guarded_chat(self,base,key,model,messages,timeout=None):
+    def _guarded_chat(self,base,key,model,messages,timeout=None,usage_class="chat"):
         profile=self._provider_profile(base)
         limit={"groq":20,"gemini":10,"cohere":10,"cloudflare":3}.get(profile["id"],30) if profile and profile.get("free_tier_enabled") else 30
-        self.store.reserve_ai_call(base,max_daily=limit)
+        if usage_class == "playground":
+            self.store.reserve_ai_call(base,max_daily=limit,max_per_minute=4,usage_class="playground")
+        else:
+            self.store.reserve_ai_call(base,max_daily=limit)
         try:
             return self._chat(base,key,model,messages,timeout=timeout)
         except RuntimeError as exc:
@@ -659,7 +659,7 @@ class AIEngine:
             try:
                 answer=self._guarded_chat(item["base"],item["key"],item["model"],[
                     {"role":"system","content":"Wewe ni MAYG AI Playground. Jibu swali la mtumiaji kwa Kiswahili au lugha aliyotumia. Hili ni jaribio la mazungumzo; usitume SMS, usidai umefanya vitendo kwenye simu, na usiombe siri."},
-                    {"role":"user","content":prompt}])
+                    {"role":"user","content":prompt}],usage_class="playground")
                 if not safe_ai_reply(answer): raise RuntimeError("Jibu limezuiwa na ukaguzi wa usalama.")
                 self.store.set("last_model_used",item["model"])
                 # Playground tests must never silently replace the configured primary model.
@@ -684,7 +684,7 @@ class AIEngine:
         if not item: raise ValueError("Modeli haipo kwenye orodha ya free models iliyogunduliwa.")
         answer=self._guarded_chat(item["base"],item["key"],item["model"],[
             {"role":"system","content":"Wewe ni MAYG AI Playground. Jibu swali la mtumiaji kwa lugha aliyotumia. Hili ni jaribio tu; usitume SMS wala kudai umefanya vitendo."},
-            {"role":"user","content":prompt}],timeout=min(self.cfg.request_timeout,20))
+            {"role":"user","content":prompt}],timeout=min(self.cfg.request_timeout,20),usage_class="playground")
         if not safe_ai_reply(answer): raise RuntimeError("Jibu limezuiwa na ukaguzi wa usalama.")
         try: tested=json.loads(self.store.get("tested_free_models","[]"))
         except (ValueError,TypeError): tested=[]
@@ -704,7 +704,7 @@ class AIEngine:
             try:
                 answer=self._guarded_chat(item["base"],item["key"],item["model"],[
                     {"role":"system","content":"Wewe ni MAYG AI Playground. Jibu swali la mtumiaji kwa lugha aliyotumia. Hili ni jaribio tu; usitume SMS wala kudai umefanya vitendo."},
-                    {"role":"user","content":prompt}],timeout=min(self.cfg.request_timeout,12))
+                    {"role":"user","content":prompt}],timeout=min(self.cfg.request_timeout,12),usage_class="playground")
                 if not safe_ai_reply(answer): raise RuntimeError("Jibu limezuiwa na ukaguzi wa usalama.")
                 results.append({"model":item["model"],"provider":item["provider"],"base":item["base"],"ok":True,"answer":answer[:220]})
             except Exception as exc:
