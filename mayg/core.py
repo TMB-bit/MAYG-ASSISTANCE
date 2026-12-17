@@ -934,16 +934,25 @@ class MAYGBot:
             base=self.cfg.ai_primary_url if which=="primary" else self.cfg.ai_backup_url
             self.reply_owner(f"Provider {which}: {base or 'haijasani'}. Uchaguzi wa modeli ni wa kiotomatiki; tumia .ai modeli badilisha kugundua upya."); return
         if low==".ai modeli badilisha":
+            self.ai.invalidate_model_cache()
             self.store.set("free_model_candidates","{}"); self.store.set("active_model","")
+            self.store.set("active_free_model",""); self.store.set("feedback_free_model","")
+            self.store.set("tested_free_models","[]")
             models=self.ai.discover_models(force=True); self.reply_owner(f"Modeli zimegunduliwa upya: {len(models)}."); return
         if low in {".ai cache futa",".cache futa"}:
+            self.ai.invalidate_model_cache()
+            self.store.set("active_free_model",""); self.store.set("feedback_free_model","")
+            self.store.set("tested_free_models","[]")
             self.store.set("free_model_candidates","{}"); self.reply_owner("Cache ya modeli imefutwa."); return
         if low in {".env",".env hali"}:
             self.reply_owner(f"ENV status: owner={'ipo' if self.store.get('owner_phone') else 'haipo'}; primary API={'ipo' if self.cfg.ai_primary_url and self.cfg.ai_primary_key else 'haipo'}; backup API={'ipo' if self.cfg.ai_backup_url and self.cfg.ai_backup_key else 'haipo'}; Bridge={'ipo' if self.cfg.bridge_url else 'haipo'}; secrets hazionyeshwi."); return
         if low==".env test":
             self.reply_owner(f"ENV test: AI={'sawa' if self.cfg.ai_ready() else 'haipo'}; Bridge={'sawa' if self.cfg.bridge_ready() else 'haipo'}; Enrollment secret={'ipo' if self.cfg.bridge_enrollment_secret else 'haipo'}. Hakuna siri iliyoonyeshwa."); return
         if low==".env reset-models":
+            self.ai.invalidate_model_cache()
             self.store.set("free_model_candidates","{}"); self.store.set("active_model","")
+            self.store.set("active_free_model",""); self.store.set("feedback_free_model","")
+            self.store.set("tested_free_models","[]")
             self.reply_owner("Orodha ya modeli itagunduliwa upya kwenye jaribio linalofuata."); return
         if low==".env owner-phone":
             self.reply_owner("Namba ya mmiliki hubadilishwa kwa uthibitisho maalum. Simamisha MAYG kisha endesha: python main.py --change-owner."); return
@@ -1213,6 +1222,7 @@ class MAYGBot:
         self.cfg=fresh
         self.ai.cfg=fresh
         self.bridge.cfg=fresh
+        self.ai.invalidate_model_cache()
         self.store.set("free_model_candidates","{}")
         self.store.set("active_free_model","")
         self.store.set("feedback_free_model","")
