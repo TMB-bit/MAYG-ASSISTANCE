@@ -133,14 +133,14 @@ class Store:
         avg=sum(lengths)/len(lengths)
         short=sum(1 for n in lengths if n<=8)/len(lengths)
         lower=sum(1 for x in texts if x==x.lower())/len(texts)
-        emoji=sum(1 for x in texts if re.search(r"[\\U0001F300-\\U0001FAFF]",x))/len(texts)
+        emoji=sum(1 for x in texts if re.search(r"[\U0001F300-\U0001FAFF]",x))/len(texts)
         traits=[]
         if avg<=8 or short>=0.65: traits.append("huandika SMS fupi na za moja kwa moja")
         elif avg>=18: traits.append("huandika ujumbe wenye maelezo zaidi")
         if lower>=0.7: traits.append("mara nyingi hatumii herufi kubwa mwanzoni mwa sentensi")
         if emoji>=0.25: traits.append("hutumia emoji mara kwa mara")
-        sw=sum(1 for x in texts if re.search(r"\\b(poa|sawa|nipo|uko|vipi|kweli|basi|sasa|nime|nitaku|asante)\\b",x,re.I))
-        en=sum(1 for x in texts if re.search(r"\\b(ok|okay|bro|thanks|sorry|sure|fine|later|hello)\\b",x,re.I))
+        sw=sum(1 for x in texts if re.search(r"\b(poa|sawa|nipo|uko|vipi|kweli|basi|sasa|nime|nitaku|asante)\b",x,re.I))
+        en=sum(1 for x in texts if re.search(r"\b(ok|okay|bro|thanks|sorry|sure|fine|later|hello)\b",x,re.I))
         if sw>en and sw: traits.append("hutumia zaidi Kiswahili")
         elif en>sw and en: traits.append("hutumia zaidi Kiingereza au mchanganyiko wake")
         if not traits: traits.append("fuata urefu na mpangilio wa ujumbe wake wa kawaida")
@@ -340,7 +340,7 @@ class AIEngine:
         if safe_style:
             system+="\nMIFANO HALISI YA UANDISHI WA MARTIN ("+style_scope+"):\n"+"\n".join("- "+x for x in safe_style)
         elif general_style:
-            system+="\\n"+general_style
+            system+="\n"+general_style
         msgs=[{"role":"system","content":system}]
         for m in history:
             if m.get("sensitive") or is_sensitive_text(m.get("body","")):
