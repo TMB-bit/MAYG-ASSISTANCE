@@ -310,8 +310,11 @@ class AIEngine:
                 credentials={self.cfg.ai_primary_url:self.cfg.ai_primary_key,
                              self.cfg.ai_backup_url:self.cfg.ai_backup_key}
                 credentials.update({item["base_url"]:item["api_key"] for item in configured})
+                allowed_bases = {item["base_url"] for item in configured} if provider_id else None
                 return [dict(item,key=credentials.get(item.get("base"),""))
-                        for item in cached if credentials.get(item.get("base"))]
+                        for item in cached
+                        if credentials.get(item.get("base"))
+                        and (allowed_bases is None or item.get("base") in allowed_bases)]
         except (ValueError,TypeError,AttributeError):
             pass
         candidates=[]
