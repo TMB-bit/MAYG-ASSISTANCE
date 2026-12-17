@@ -318,9 +318,14 @@ class AIEngine:
         except (ValueError,TypeError,AttributeError):
             pass
         candidates=[]
-        sources=[(self.cfg.ai_primary_url,self.cfg.ai_primary_key,"primary"),
-                 (self.cfg.ai_backup_url,self.cfg.ai_backup_key,"backup")]
-        sources.extend((item["base_url"],item["api_key"],item["label"]) for item in configured)
+        if provider_id:
+            # A provider-scoped dashboard search must never fall through to
+            # the global primary/backup credentials.
+            sources=[(item["base_url"],item["api_key"],item["label"]) for item in configured]
+        else:
+            sources=[(self.cfg.ai_primary_url,self.cfg.ai_primary_key,"primary"),
+                     (self.cfg.ai_backup_url,self.cfg.ai_backup_key,"backup")]
+            sources.extend((item["base_url"],item["api_key"],item["label"]) for item in configured)
         seen_bases=set()
         for base,key,label in sources:
             if not(base and key) or base in seen_bases: continue
