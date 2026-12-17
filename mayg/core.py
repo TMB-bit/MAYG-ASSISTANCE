@@ -340,7 +340,9 @@ class AIEngine:
         provider_id=str(provider_id or "").strip().lower() or None
         # Keep global and provider-specific discovery caches separate. A manual
         # search for one provider must never replace the all-provider failover list.
-        cache_key="free_model_candidates_v3:" + (provider_id or "all")
+        # v4 intentionally invalidates older discovery caches, which may contain
+        # free tool-call-only models that cannot answer normal MAYG chat requests.
+        cache_key="free_model_candidates_v4:" + (provider_id or "all")
         profiles=configured_provider_credentials()
         if provider_id:
             spec=provider_spec(provider_id)
@@ -423,6 +425,68 @@ class AIEngine:
         target=str(base or "").rstrip("/")
         return next((item for item in configured_provider_credentials()
                      if str(item.get("base_url","")).rstrip("/")==target),None)
+
+    def invalidate_model_cache(self):
+        """Invalidate every provider-scoped and global free-model discovery cache."""
+        from .providers import PROVIDERS
+        for scope in ("all", *PROVIDERS.keys()):
+            self.store.set("free_model_candidates_v4:" + scope, "{}")
+
+    @staticmethod
+    def _select_model_candidates(candidates, limit, active_id="", feedback_id=""):
+        """Prefer the active model, then provider diversity, then same-provider fallbacks."""
+        def normalized(value):
+            base, separator, model = str(value or "").partition("|")
+            return base.rstrip("/") + "|" + model if separator else str(value or "")
+
+        def model_key(item):
+            return str(item.get("base", "")).rstrip("/") + "|" + str(item.get("model", ""))
+
+        unique = []
+        seen_keys = set()
+        for item in candidates:
+            key = model_key(item)
+            if key not in seen_keys:
+                seen_keys.add(key)
+                unique.append(item)
+
+        selected = []
+        selected_keys = set()
+        seen_bases = set()
+        active_key = normalized(active_id)
+        feedback_key = normalized(feedback_id)
+
+        active = next((item for item in unique if active_key and model_key(item) == active_key), None)
+        if active is not None and limit > 0:
+            selected.append(active)
+            selected_keys.add(model_key(active))
+            seen_bases.add(str(active.get("base", "")).rstrip("/"))
+
+        ordered = sorted(unique, key=lambda item: 0 if feedback_key and model_key(item) == feedback_key else 1)
+        # First pass: take one model from each provider to avoid one provider
+        # monopolising retries when several providers are configured.
+        for item in ordered:
+            if len(selected) >= max(0, int(limit)):
+                break
+            key = model_key(item)
+            base = str(item.get("base", "")).rstrip("/")
+            if key in selected_keys or not base or base in seen_bases:
+                continue
+            selected.append(item)
+            selected_keys.add(key)
+            seen_bases.add(base)
+
+        # Second pass: use remaining models from providers already tried. This is
+        # essential when only one provider has verified free models (for example OpenRouter).
+        for item in ordered:
+            if len(selected) >= max(0, int(limit)):
+                break
+            key = model_key(item)
+            if key in selected_keys:
+                continue
+            selected.append(item)
+            selected_keys.add(key)
+        return selected
 
     def _chat(self,base,key,model,messages,timeout=None):
         if not(base and key and model):
@@ -592,22 +656,9 @@ class AIEngine:
         primary_id=self.store.get("active_free_model","")
         feedback_id=self.store.get("feedback_free_model","")
         random.shuffle(candidates)
-        def priority(item):
-            key=item["base"]+"|"+item["model"]
-            return 0 if key==primary_id else (1 if key==feedback_id else 2)
-        candidates.sort(key=priority)
-        # Keep failover bounded but spread attempts across provider endpoints.
-        # This prevents two models from the same provider consuming the whole retry budget.
-        selected=[]
-        seen_bases=set()
-        for item in candidates:
-            base=str(item.get("base") or "").rstrip("/")
-            if not base or base in seen_bases:
-                continue
-            seen_bases.add(base)
-            selected.append(item)
-            if len(selected)>=self.LIVE_REPLY_MAX_MODELS:
-                break
+        selected=self._select_model_candidates(
+            candidates,self.LIVE_REPLY_MAX_MODELS,primary_id,feedback_id
+        )
         errors=[]
         for item in selected:
             started=time.monotonic()
@@ -619,27 +670,13 @@ class AIEngine:
                 self.store.log_ai(number,item["base"],item["model"],item["provider"],True,latency)
                 self.store.set("last_model_used",item["model"])
                 self.store.set("last_model_provider",item["provider"])
+                self.store.set("active_free_model",item["base"]+"|"+item["model"])
                 self.store.set("last_ai_error","")
                 return answer
             except Exception as e:
                 latency=int((time.monotonic()-started)*1000)
                 self.store.log_ai(number,item["base"],item["model"],item["provider"],False,latency,str(e))
                 errors.append(f"{item['model']}: {e}")
-        # Live SMS replies stay bounded: do not perform another slow model-discovery
-        # round after the selected free candidates have already failed.
-        refreshed=[]
-        known={(x["base"],x["model"]) for x in candidates}
-        for item in refreshed:
-            if (item["base"],item["model"]) in known: continue
-            try:
-                answer=self._guarded_chat(item["base"],item["key"],item["model"],msgs)
-                if not safe_ai_reply(answer): raise RuntimeError("Jibu limezuiwa na ukaguzi wa usalama.")
-                self.store.set("last_model_used",item["model"])
-                self.store.set("active_free_model",item["base"]+"|"+item["model"])
-                self.store.set("last_model_provider",item["provider"])
-                self.store.set("last_ai_error","")
-                return answer
-            except Exception as e: errors.append(f"{item['model']}: {e}")
         self.store.set("last_ai_error"," | ".join(errors)[:1000])
         raise RuntimeError("Modeli zote za bure zimefeli. Hakuna SMS iliyotumwa. "+" | ".join(errors[:4]))
 
@@ -652,19 +689,16 @@ class AIEngine:
         import random
         active_id=self.store.get("active_free_model","")
         random.shuffle(candidates)
-        candidates.sort(key=lambda x: 0 if x["base"]+"|"+x["model"]==active_id else 1)
+        # Try a second model even when it belongs to the same provider. A single
+        # free provider may expose several models and some catalog entries can fail.
+        selected=self._select_model_candidates(candidates,2,active_id)
         errors=[]
-        # Playground is a single-model test with one cross-provider fallback.
-        selected=[]; seen_providers=set()
-        for item in candidates:
-            if item["base"] in seen_providers: continue
-            selected.append(item); seen_providers.add(item["base"])
-            if len(selected)>=2: break
         for item in selected:
             try:
                 answer=self._guarded_chat(item["base"],item["key"],item["model"],[
                     {"role":"system","content":"Wewe ni MAYG AI Playground. Jibu swali la mtumiaji kwa Kiswahili au lugha aliyotumia. Hili ni jaribio la mazungumzo; usitume SMS, usidai umefanya vitendo kwenye simu, na usiombe siri."},
-                    {"role":"user","content":prompt}],usage_class="playground")
+                    {"role":"user","content":prompt}],timeout=min(self.cfg.request_timeout,12),
+                    usage_class="playground")
                 if not safe_ai_reply(answer): raise RuntimeError("Jibu limezuiwa na ukaguzi wa usalama.")
                 self.store.set("last_model_used",item["model"])
                 # Playground tests must never silently replace the configured primary model.
@@ -1247,6 +1281,7 @@ class MAYGBot:
                     summary=save_provider(provider_id,str(p.get("api_key","")),
                         str(p.get("base_url","")),str(p.get("account_id","")),
                         free_tier=bool(p.get("free_tier",False)),env_path=".env")
+                    self.ai.invalidate_model_cache()
                     self.store.set("free_model_candidates_v2","{}")
                     self.store.set("free_model_candidates_v3","{}")
                     self.store.set("active_free_model","")
@@ -1257,6 +1292,7 @@ class MAYGBot:
                     from .providers import delete_provider
                     provider_id=str(p.get("provider","")).strip().lower()
                     summary=delete_provider(provider_id,env_path=".env")
+                    self.ai.invalidate_model_cache()
                     self.store.set("free_model_candidates_v2","{}")
                     self.store.set("free_model_candidates_v3","{}")
                     self.store.set("active_free_model","")
