@@ -60,8 +60,10 @@ class ProviderCatalogTests(unittest.TestCase):
             observed["base"] = os.environ.get(names["base_url"])
             return {"available": 4, "free_verified": 2, "blocked_unverified": 2}
 
-        with patch.dict(os.environ, {names["api_key"]: "existing-key"}, clear=False), \\
-             patch("mayg.provider_catalog.discover_provider_catalog", side_effect=fake_discovery):
+        with (
+            patch.dict(os.environ, {names["api_key"]: "existing-key"}, clear=False),
+            patch("mayg.provider_catalog.discover_provider_catalog", side_effect=fake_discovery),
+        ):
             result = validate_provider_credentials(
                 "groq", api_key="temporary-key",
                 base_url="https://api.groq.com/openai/v1", timeout=7
@@ -78,9 +80,11 @@ class ProviderCatalogTests(unittest.TestCase):
         import os
         from mayg.providers import env_names
         names = env_names("openrouter")
-        with patch.dict(os.environ, {names["api_key"]: "existing-key"}, clear=False), \\
-             patch("mayg.provider_catalog.discover_provider_catalog",
-                   side_effect=RuntimeError("Provider amekataa ombi (HTTP 401).")):
+        with (
+            patch.dict(os.environ, {names["api_key"]: "existing-key"}, clear=False),
+            patch("mayg.provider_catalog.discover_provider_catalog",
+                  side_effect=RuntimeError("Provider amekataa ombi (HTTP 401).")),
+        ):
             with self.assertRaisesRegex(RuntimeError, "HTTP 401"):
                 validate_provider_credentials(
                     "openrouter", api_key="bad-key",
