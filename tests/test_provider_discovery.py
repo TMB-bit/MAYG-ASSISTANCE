@@ -35,13 +35,13 @@ class ConfiguredProviderDiscoveryTests(unittest.TestCase):
             engine = AIEngine(cfg, store)
             providers = [
                 {"id": "openrouter", "label": "OpenRouter",
-                 "base_url": "https://openrouter.ai/api/v1", "api_key": "or-secret"},
+                 "base_url": "https://openrouter.ai/api/v1", "api_key": "or-secret", "api_style": "openai"},
                 {"id": "groq", "label": "Groq",
-                 "base_url": "https://api.groq.com/openai/v1", "api_key": "groq-secret"},
+                 "base_url": "https://api.groq.com/openai/v1", "api_key": "groq-secret", "api_style": "openai"},
             ]
             def discover(base, key, timeout):
                 return ["verified/free-model"]
-            with patch("mayg.providers.configured_openai_providers", return_value=providers), \
+            with patch("mayg.providers.configured_provider_credentials", return_value=providers), \
                  patch("mayg.ai_manager.discover_free_models", side_effect=discover):
                 candidates = engine.discover_models(force=True, provider_id="groq")
             self.assertEqual(len(candidates), 1)
@@ -60,13 +60,13 @@ class ConfiguredProviderDiscoveryTests(unittest.TestCase):
             engine = AIEngine(cfg, store)
             providers = [
                 {"id": "groq", "label": "Groq",
-                 "base_url": "https://api.groq.com/openai/v1", "api_key": "groq-secret"},
+                 "base_url": "https://api.groq.com/openai/v1", "api_key": "groq-secret", "api_style": "openai"},
             ]
             queried = []
             def discover(base, key, timeout):
                 queried.append((base, key))
                 return ["groq/free"] if "groq.com" in base else ["not-allowed/free"]
-            with patch("mayg.providers.configured_openai_providers", return_value=providers), \
+            with patch("mayg.providers.configured_provider_credentials", return_value=providers), \
                  patch("mayg.ai_manager.discover_free_models", side_effect=discover):
                 candidates = engine.discover_models(force=True, provider_id="groq")
             self.assertEqual(queried, [("https://api.groq.com/openai/v1", "groq-secret")])
@@ -85,9 +85,9 @@ class ConfiguredProviderDiscoveryTests(unittest.TestCase):
             engine = AIEngine(cfg, store)
             providers = [
                 {"id": "openrouter", "label": "OpenRouter",
-                 "base_url": "https://openrouter.ai/api/v1", "api_key": "or-secret"},
+                 "base_url": "https://openrouter.ai/api/v1", "api_key": "or-secret", "api_style": "openai"},
                 {"id": "groq", "label": "Groq",
-                 "base_url": "https://api.groq.com/openai/v1", "api_key": "groq-secret"},
+                 "base_url": "https://api.groq.com/openai/v1", "api_key": "groq-secret", "api_style": "openai"},
             ]
             store.set("free_model_candidates_v3", json.dumps({
                 "checked_at": time.time(),
@@ -96,7 +96,7 @@ class ConfiguredProviderDiscoveryTests(unittest.TestCase):
                     {"base": "https://api.groq.com/openai/v1", "model": "groq/free", "provider": "Groq"},
                 ],
             }))
-            with patch("mayg.providers.configured_openai_providers", return_value=providers):
+            with patch("mayg.providers.configured_provider_credentials", return_value=providers):
                 candidates = engine.discover_models(provider_id="groq")
             self.assertEqual([item["model"] for item in candidates], ["groq/free"])
             store.close()
@@ -111,14 +111,14 @@ class ConfiguredProviderDiscoveryTests(unittest.TestCase):
             engine = AIEngine(cfg, store)
             providers = [
                 {"id": "openrouter", "label": "OpenRouter",
-                 "base_url": "https://openrouter.ai/api/v1", "api_key": "or-secret"},
+                 "base_url": "https://openrouter.ai/api/v1", "api_key": "or-secret", "api_style": "openai"},
                 {"id": "groq", "label": "Groq",
-                 "base_url": "https://api.groq.com/openai/v1", "api_key": "groq-secret"},
+                 "base_url": "https://api.groq.com/openai/v1", "api_key": "groq-secret", "api_style": "openai"},
             ]
             def discover(base, key, timeout):
                 self.assertIn(key, {"or-secret", "groq-secret"})
                 return ["verified/free-model"]
-            with patch("mayg.providers.configured_openai_providers", return_value=providers), \
+            with patch("mayg.providers.configured_provider_credentials", return_value=providers), \
                  patch("mayg.ai_manager.discover_free_models", side_effect=discover):
                 candidates = engine.discover_models(force=True)
             self.assertEqual({item["provider"] for item in candidates}, {"OpenRouter", "Groq"})
