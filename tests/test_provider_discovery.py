@@ -20,7 +20,7 @@ class ConfiguredProviderDiscoveryTests(unittest.TestCase):
         }
         configured = configured_openai_providers(env)
         ids = {item["id"] for item in configured}
-        self.assertEqual(ids, {"openrouter", "groq", "sambanova"})
+        self.assertEqual(ids, {"openrouter", "groq"})
         self.assertNotIn("gemini", ids)
         self.assertNotIn("cloudflare", ids)
         self.assertNotIn("cohere", ids)
