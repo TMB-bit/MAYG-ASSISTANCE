@@ -604,6 +604,21 @@ class StrictAIUsageGuardTests(unittest.TestCase):
                 store.reserve_ai_call("https://chat.example",now=now)
             store.close()
 
+    def test_discovery_minute_budget_is_isolated_per_provider(self):
+        with tempfile.TemporaryDirectory() as d:
+            store=Store(d+"/guard.sqlite3")
+            now=1_800_000_000
+            for i in range(12):
+                store.reserve_ai_call("https://gemini.example",now=now,
+                                      max_per_minute=12,usage_class="discovery")
+            # Reaching Gemini's catalog limit must not block another provider.
+            store.reserve_ai_call("https://openrouter.example",now=now,
+                                  max_per_minute=12,usage_class="discovery")
+            with self.assertRaisesRegex(RuntimeError,"12 kwa dakika"):
+                store.reserve_ai_call("https://gemini.example",now=now,
+                                      max_per_minute=12,usage_class="discovery")
+            store.close()
+
     def test_provider_cooldown_blocks_requests(self):
         with tempfile.TemporaryDirectory() as d:
             store=Store(d+"/guard.sqlite3")
