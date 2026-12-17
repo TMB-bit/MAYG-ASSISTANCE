@@ -9,6 +9,16 @@ import urllib.request
 from .providers import PROVIDERS, configured_provider_credentials
 
 
+def _has_explicit_zero_prices(item: dict) -> bool:
+    pricing = item.get("pricing")
+    if not isinstance(pricing, dict):
+        return False
+    try:
+        return float(pricing.get("prompt")) == 0.0 and float(pricing.get("completion")) == 0.0
+    except (TypeError, ValueError):
+        return False
+
+
 def _model_rows(provider_id: str, payload: object) -> list[dict]:
     rows = []
     if not isinstance(payload, dict):
@@ -25,7 +35,9 @@ def _model_rows(provider_id: str, payload: object) -> list[dict]:
             if name.startswith("models/"):
                 name = name[7:]
             if name:
-                rows.append({"model": name, "free_verified": False, "pricing": "unverified"})
+                free = _has_explicit_zero_prices(item)
+                rows.append({"model": name, "free_verified": free,
+                             "pricing": "explicit_zero" if free else "unverified"})
         return rows
     if provider_id == "cloudflare":
         source = payload.get("result", [])
@@ -49,7 +61,9 @@ def _model_rows(provider_id: str, payload: object) -> list[dict]:
                 continue
             name = str(item.get("name", "")).strip()
             if name:
-                rows.append({"model": name, "free_verified": False, "pricing": "key_tier_dependent"})
+                free = _has_explicit_zero_prices(item)
+                rows.append({"model": name, "free_verified": free,
+                             "pricing": "explicit_zero" if free else "key_tier_dependent"})
         return rows
     from .ai_manager import parse_free_models
     verified_free = set(parse_free_models(payload))
