@@ -67,14 +67,14 @@ class NativeProviderAdapterTests(unittest.TestCase):
             {"role": "assistant", "content": "Poa"},
             {"role": "user", "content": "Unaendeleaje?"},
         ]
-        with patch("mayg.providers.configured_provider_credentials", return_value=[profile]), \\
+        with patch("mayg.providers.configured_provider_credentials", return_value=[profile]), \
              patch("mayg.core.urllib.request.urlopen", side_effect=fake_urlopen):
             answer = self.engine._chat(profile["base_url"], "provider-secret", "gemini-flash", messages)
 
         self.assertEqual(answer, "Habari")
         request = seen[0]
         self.assertTrue(request.full_url.endswith("/models/gemini-flash:generateContent"))
-        self.assertEqual(request.get_header("X-goog-api-key"), "provider-secret")
+        self.assertEqual(request.get_header("x-goog-api-key"), "provider-secret")
         body = json.loads(request.data)
         self.assertEqual(body["systemInstruction"]["parts"][0]["text"], "Jibu kwa Kiswahili.")
         self.assertEqual(body["contents"][1]["role"], "model")
@@ -90,7 +90,7 @@ class NativeProviderAdapterTests(unittest.TestCase):
             seen.append(request)
             return FakeResponse({"success": True, "result": {"response": "Nipo salama"}})
 
-        with patch("mayg.providers.configured_provider_credentials", return_value=[profile]), \\
+        with patch("mayg.providers.configured_provider_credentials", return_value=[profile]), \
              patch("mayg.core.urllib.request.urlopen", side_effect=fake_urlopen):
             answer = self.engine._chat(
                 profile["base_url"], "provider-secret", "@cf/meta/llama-3.1-8b-instruct",
@@ -113,7 +113,7 @@ class NativeProviderAdapterTests(unittest.TestCase):
                 "message": {"content": [{"type": "text", "text": "Poa kabisa"}]}
             })
 
-        with patch("mayg.providers.configured_provider_credentials", return_value=[profile]), \\
+        with patch("mayg.providers.configured_provider_credentials", return_value=[profile]), \
              patch("mayg.core.urllib.request.urlopen", side_effect=fake_urlopen):
             answer = self.engine._chat(
                 profile["base_url"], "provider-secret", "command-a",
@@ -149,8 +149,8 @@ class NativeProviderAdapterTests(unittest.TestCase):
                 {"model": "unknown-flash", "free_verified": False},
             ]
         }
-        with patch("mayg.providers.configured_provider_credentials", return_value=[profile]), \\
-             patch("mayg.provider_catalog.discover_provider_catalog", return_value=catalog), \\
+        with patch("mayg.providers.configured_provider_credentials", return_value=[profile]), \
+             patch("mayg.provider_catalog.discover_provider_catalog", return_value=catalog), \
              patch("mayg.ai_manager.discover_free_models") as openai_discovery:
             candidates = self.engine.discover_models(force=True, provider_id="gemini")
 
