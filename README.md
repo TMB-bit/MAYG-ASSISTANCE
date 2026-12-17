@@ -6,7 +6,8 @@ MAYG ni msaidizi wa SMS unaoendeshwa kwenye Android kupitia Termux. Termux ndiyo
 - Android yenye SIM na ruhusa za SMS.
 - Termux pamoja na Termux:API.
 - Python na Git ndani ya Termux.
-- API key ya provider inayotumia OpenAI-compatible API. OpenRouter ndiyo default.
+- API key ya provider inaweza kuongezwa baadaye kupitia Admin Dashboard; si lazima iwepo kabla ya kuanza MAYG.
+- MAYG SMS Bridge Worker, D1 na PWA zikiwa deployed Cloudflare.
 - MAYG SMS Bridge Worker, D1 na PWA zikiwa deployed Cloudflare.
 
 ## Kusakinisha / kusasisha kwenye Termux
@@ -26,16 +27,15 @@ bash run.sh
 
 Setup Wizard huuliza:
 1. Namba ya mmiliki kwa muundo wa kimataifa, mfano +2557XXXXXXXX.
-2. API Base URL (default: https://openrouter.ai/api/v1).
-3. API Key (inaingizwa bila kuonekana).
-4. Hiari: Backup API Base URL na API Key.
-5. Cloudflare Worker URL: https://mayg-sms-bridge.mwiseco2025.workers.dev.
-6. Device ID (default: mayg-android-01).
-7. Bridge Enrollment Secret (inaingizwa bila kuonekana; lazima ilingane na GitHub secret MAYG_ENROLLMENT_SECRET iliyowekwa kwa deployment).
+2. Hiari: Legacy API Base URL na API Key (unaweza kubonyeza Enter na kuziacha tupu).
+3. Hiari: Legacy Backup API Base URL na API Key.
+4. Cloudflare Worker URL: https://mayg-sms-bridge.mwiseco2025.workers.dev.
+5. Device ID (default: mayg-android-01).
+6. Bridge Enrollment Secret (inaingizwa bila kuonekana; lazima ilingane na ENROLLMENT_SECRET iliyowekwa kwenye Worker).
 
 MAYG hutengeneza Device Token yenyewe na kuhifadhi mipangilio kwenye faili .env. Faili hilo hulindwa kwa ruhusa 600 pale Android/Termux inapounga mkono. Usiliweke GitHub, usilitume kwa mtu, wala usishiriki API keys au tokens.
 
-Wizard itaendeshwa mara ya kwanza tu. Hakikisha Worker URL na Enrollment Secret vipo; bila hivyo kifaa hakiwezi kujiunga na Bridge.
+Wizard itaendeshwa mara ya kwanza tu. Hakikisha Worker URL na Enrollment Secret vipo; bila hivyo kifaa hakiwezi kujiunga na Bridge. API key ya AI si lazima wakati wa setup: MAYG itaanza ikiwa majibu ya AI yamezimwa, kisha Admin ataongeza provider kupitia Dashboard.
 
 ## Msaidizi wa Mmiliki
 
@@ -68,7 +68,7 @@ Kisha washa:
 .anza
 ~~~
 
-MAYG hutumia tu modeli ambazo provider ametoa metadata inayoonyesha wazi kuwa gharama ya input na output ni sifuri. Modeli huchaguliwa kwa bahati nasibu; ikifeli, MAYG hujaribu nyingine. Ikiwa hakuna modeli inayothibitishwa kuwa bure au zote zikifeli, haitatuma jibu la AI.
+MAYG hutumia modeli zenye bei ya input na output iliyo wazi kuwa sifuri, au modeli za free-tier kwa Groq, Gemini na Cloudflare pale Admin anapowasha uthibitisho wa mpango wa bure wa akaunti hiyo. Free-tier mode si dhamana ya kutokuwa na billing: hakikisha billing imezimwa na masharti ya provider yanaruhusu matumizi ya bure. Modeli huchaguliwa kwa bahati nasibu kwa kuzingatia modeli kuu/akiba; ikifeli, MAYG hujaribu hadi providers sita tofauti. Ikiwa hakuna modeli salama iliyothibitishwa au zote zikifeli, haitatuma jibu la AI.
 
 ## Amri za mmiliki
 
@@ -119,13 +119,14 @@ Msaidizi anaweza kufanya majaribio, kusawazisha SMS, kusimamia mazungumzo na kut
 Baada ya kuunganisha MAYG na Bridge, ingia kwenye [PWA Dashboard](https://mayg-sms-bridge.pages.dev) kwa token yenye role ya Admin, kisha fungua **AI Assistant**.
 
 Usanidi wa provider una hatua tatu:
-1. **Weka provider:** chagua OpenRouter, Groq, Google Gemini, Cloudflare Workers AI, SambaNova au Cohere; weka API key. Cloudflare inahitaji pia Account ID.
-2. **Gundua modeli:** MAYG huuliza katalogi ya provider uliyochagua pekee na kuonyesha modeli pamoja na hali ya uthibitisho wa bei.
-3. **Jaribu na chagua:** andika prompt, jaribu modeli zilizothibitishwa, kisha weka modeli iliyofaulu kuwa modeli kuu. Modeli nyingine zilizothibitishwa hubaki kama fallback ya kiotomatiki.
+1. **Weka provider:** chagua OpenRouter, Groq, Google Gemini, Cloudflare Workers AI, SambaNova au Cohere; weka API key. Cloudflare inahitaji pia Account ID. Kwa Groq, Gemini na Cloudflare unaweza kuwasha free-tier mode tu baada ya kuthibitisha kuwa akaunti iko kwenye mpango wa bure.
+2. **Thibitisha kisha hifadhi:** MAYG hutuma ombi la kusoma katalogi ili kuthibitisha key, URL na ruhusa. Provider ikikataa key, MAYG haiihifadhi.
+3. **Gundua modeli:** MAYG huuliza katalogi ya provider uliyochagua pekee na kuonyesha modeli pamoja na hali ya uthibitisho wa bei.
+4. **Jaribu na chagua:** andika prompt, jaribu modeli zilizothibitishwa, kisha weka modeli iliyofaulu kuwa modeli kuu. Modeli nyingine zilizothibitishwa hubaki kama fallback ya kiotomatiki kutoka providers tofauti.
 
-MAYG inaruhusu majaribio na matumizi ya AI kwa modeli tu ambazo metadata yake inaonyesha wazi kuwa gharama ya input na output ni sifuri. Modeli ambazo hazionyeshi bei hizo huonekana kama **hazijathibitishwa** na haziwezi kuchaguliwa. Free trial, credits au mgao wa kila siku si uthibitisho wa bei ya modeli kuwa $0/$0.
+MAYG inaruhusu majaribio na matumizi ya AI kwa modeli tu ambazo metadata yake inaonyesha wazi kuwa gharama ya input na output ni sifuri, au ambazo zimeruhusiwa na free-tier mode ya provider inayoungwa mkono baada ya Admin kuthibitisha masharti ya akaunti. Modeli nyingine huonekana kama **hazijathibitishwa** na haziwezi kuchaguliwa. Free trial, credits au mgao wa kila siku si uthibitisho wa bei ya modeli kuwa $0/$0.
 
-API keys huingizwa kupitia Admin Dashboard na kuhifadhiwa kwenye faili .env ya Termux. Payload ya API key husimbwa kwa AES-GCM ndani ya foleni ya D1 na kufunguliwa tu na kifaa kilichoidhinishwa kinapoichukua. Key inayoonyeshwa kwa Admin ni ya muda mfupi na sehemu yake hujisafisha baada ya sekunde 20. Usishiriki API keys au Worker secrets.
+API keys huingizwa kupitia Admin Dashboard na kuhifadhiwa kwenye faili .env ya Termux lenye ruhusa 600. Payload ya API key husimbwa kwa AES-GCM ndani ya foleni ya D1 na kufunguliwa tu na kifaa kilichoidhinishwa kinapoichukua. Key inayoonyeshwa kwa Admin ni ya muda mfupi na sehemu yake hujisafisha baada ya sekunde 20; amri nyeti ambazo hazijakamilika hufutwa baada ya sekunde 120. Usishiriki API keys au Worker secrets.
 ## PWA Dashboard
 
 Fungua: https://mayg-sms-bridge.pages.dev
