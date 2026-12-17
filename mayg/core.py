@@ -1032,6 +1032,19 @@ class MAYGBot:
                     try: self._handle_owner_command(text_command,role="assistant")
                     finally: self._dashboard_capture=None
                     ok=True; result="\\n".join(captured) or "Amri imepokelewa; hakuna ujumbe wa matokeo."
+                elif kind=="ai_providers_get":
+                    from .providers import list_providers
+                    result=json.dumps({"providers":list_providers()},ensure_ascii=False); ok=True
+                elif kind=="ai_provider_save":
+                    from .providers import save_provider
+                    provider_id=str(p.get("provider","")).strip().lower()
+                    summary=save_provider(provider_id,str(p.get("api_key","")),
+                        str(p.get("base_url","")),str(p.get("account_id","")),env_path=".env")
+                    self.store.set("free_model_candidates_v2","{}")
+                    self.store.set("active_free_model","")
+                    self.store.set("feedback_free_model","")
+                    self.store.set("tested_free_models","[]")
+                    result=json.dumps({"saved":True,"provider":summary},ensure_ascii=False); ok=True
                 elif kind=="ai_config_get":
                     result=json.dumps(self._ai_config_snapshot(),ensure_ascii=False); ok=True
                 elif kind=="ai_config_reveal":
