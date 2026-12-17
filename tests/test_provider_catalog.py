@@ -43,6 +43,18 @@ class ProviderCatalogTests(unittest.TestCase):
         rows = _model_rows("openrouter", payload)
         self.assertEqual([x["model"] for x in rows if x["free_verified"]], ["free/text"])
 
+    def test_openrouter_toolcall_only_free_models_are_not_verified_for_chat(self):
+        payload = {"data": [
+            {"id": "scaledown/toolcall-fast:free",
+             "pricing": {"prompt": "0", "completion": "0"}},
+            {"id": "provider/ordinary-chat:free",
+             "pricing": {"prompt": "0", "completion": "0"},
+             "architecture": {"input_modalities": ["text"], "output_modalities": ["text"]}},
+        ]}
+        rows = _model_rows("openrouter", payload)
+        verified = [x["model"] for x in rows if x["free_verified"]]
+        self.assertEqual(verified, ["provider/ordinary-chat:free"])
+
     def test_catalog_requires_configured_credentials(self):
         with patch("mayg.provider_catalog.configured_provider_credentials", return_value=[]):
             with self.assertRaisesRegex(RuntimeError, "API key"):
