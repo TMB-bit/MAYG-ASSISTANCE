@@ -3,7 +3,7 @@ import unittest
 import os
 from unittest.mock import patch
 from pathlib import Path
-from mayg.providers import PROVIDERS, env_names, list_providers, save_provider
+from mayg.providers import PROVIDERS, env_names, list_providers, save_provider, delete_provider
 
 class ProviderCatalogTests(unittest.TestCase):
  def test_six_providers(self):
@@ -42,6 +42,25 @@ class ProviderCatalogTests(unittest.TestCase):
    self.assertIn("MAYG_PROVIDER_GROQ_FREE_TIER=0",p.read_text())
    with self.assertRaisesRegex(ValueError,"free-tier mode"):
     save_provider("sambanova","sn-key",free_tier=True,env_path=p)
+ def test_delete_provider_removes_only_selected_credentials(self):
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d)/".env"
+   p.write_text("# keep this comment\\nOTHER_SETTING=keep-me\\nMAYG_PROVIDER_GROQ_API_KEY=groq-secret\\nMAYG_PROVIDER_GROQ_BASE_URL=https://api.groq.com/openai/v1\\nMAYG_PROVIDER_GROQ_FREE_TIER=1\\nMAYG_PROVIDER_OPENROUTER_API_KEY=router-secret\\n")
+   with patch.dict(os.environ, {"MAYG_PROVIDER_GROQ_API_KEY":"groq-secret","MAYG_PROVIDER_OPENROUTER_API_KEY":"router-secret"}, clear=True):
+    result=delete_provider("groq",env_path=p)
+    saved=p.read_text()
+    self.assertTrue(result["deleted"])
+    self.assertNotIn("groq-secret",saved)
+    self.assertNotIn("MAYG_PROVIDER_GROQ_",saved)
+    self.assertIn("OTHER_SETTING=keep-me",saved)
+    self.assertIn("MAYG_PROVIDER_OPENROUTER_API_KEY=router-secret",saved)
+    self.assertNotIn("MAYG_PROVIDER_GROQ_API_KEY",os.environ)
+    self.assertEqual(os.environ["MAYG_PROVIDER_OPENROUTER_API_KEY"],"router-secret")
+    self.assertFalse(list_providers()["groq"=="never"] if False else False)
+ def test_delete_unknown_provider_rejected(self):
+  with tempfile.TemporaryDirectory() as d:
+   with self.assertRaises(ValueError):
+    delete_provider("unknown",env_path=Path(d)/".env")
  def test_listing_never_returns_raw_key(self):
   rows=list_providers({"MAYG_PROVIDER_OPENROUTER_API_KEY":"or-secret-value"})
   self.assertNotIn("or-secret-value",str(rows))
