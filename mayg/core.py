@@ -335,8 +335,10 @@ class AIEngine:
         from .provider_catalog import discover_provider_catalog
         from .providers import configured_provider_credentials, provider_spec
 
-        # Keep global and provider-specific discovery caches separate. A manual\n        # search for one provider must never replace the all-provider failover list.\n        cache_key="free_model_candidates_v3:"+ (provider_id or "all")
         provider_id=str(provider_id or "").strip().lower() or None
+        # Keep global and provider-specific discovery caches separate. A manual
+        # search for one provider must never replace the all-provider failover list.
+        cache_key="free_model_candidates_v3:" + (provider_id or "all")
         profiles=configured_provider_credentials()
         if provider_id:
             spec=provider_spec(provider_id)
