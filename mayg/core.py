@@ -121,6 +121,30 @@ class Store:
         rows=self.db.execute(sql,args).fetchall()
         return [str(row["body"]).strip() for row in rows
                 if str(row["body"]).strip() and not is_sensitive_text(str(row["body"]))]
+    def owner_style_profile(self):
+        """Summarize the owner's general writing habits without sharing other contacts' message text."""
+        rows=self.db.execute(
+            "SELECT body FROM messages WHERE direction='out' AND origin='owner_manual' AND sensitive=0 ORDER BY sent_at DESC LIMIT 200"
+        ).fetchall()
+        texts=[str(row["body"]).strip() for row in rows
+               if str(row["body"]).strip() and not is_sensitive_text(str(row["body"]))]
+        if not texts: return ""
+        lengths=[len(x.split()) for x in texts]
+        avg=sum(lengths)/len(lengths)
+        short=sum(1 for n in lengths if n<=8)/len(lengths)
+        lower=sum(1 for x in texts if x==x.lower())/len(texts)
+        emoji=sum(1 for x in texts if re.search(r"[\\U0001F300-\\U0001FAFF]",x))/len(texts)
+        traits=[]
+        if avg<=8 or short>=0.65: traits.append("huandika SMS fupi na za moja kwa moja")
+        elif avg>=18: traits.append("huandika ujumbe wenye maelezo zaidi")
+        if lower>=0.7: traits.append("mara nyingi hatumii herufi kubwa mwanzoni mwa sentensi")
+        if emoji>=0.25: traits.append("hutumia emoji mara kwa mara")
+        sw=sum(1 for x in texts if re.search(r"\\b(poa|sawa|nipo|uko|vipi|kweli|basi|sasa|nime|nitaku|asante)\\b",x,re.I))
+        en=sum(1 for x in texts if re.search(r"\\b(ok|okay|bro|thanks|sorry|sure|fine|later|hello)\\b",x,re.I))
+        if sw>en and sw: traits.append("hutumia zaidi Kiswahili")
+        elif en>sw and en: traits.append("hutumia zaidi Kiingereza au mchanganyiko wake")
+        if not traits: traits.append("fuata urefu na mpangilio wa ujumbe wake wa kawaida")
+        return "Mtindo wa jumla wa Martin kutokana na ujumbe wake mwenyewe: "+", ".join(traits)+"."
     def due_conversations(self,now):
         return [dict(x) for x in self.db.execute("SELECT * FROM conversations WHERE mode='owner' AND pending_due IS NOT NULL AND pending_due<=?",(now,)).fetchall()]
     def bot_conversations(self):
@@ -294,13 +318,8 @@ class AIEngine:
         history=self.store.recent_messages_since(number,time.time()-30*86400,100)
         style=self.store.owner_style_examples(number,16)
         style_scope="kwa mtu huyu"
-        if len(style)<5:
-            general=self.store.owner_style_examples(None,24)
-            seen=set(style)
-            style.extend(x for x in general if x not in seen)
-            style=style[:24]
-            style_scope="kwa ujumla, pamoja na mifano ya mazungumzo yake mengine"
         safe_style=[x[:220] for x in style if x and not is_sensitive_text(x)]
+        general_style=self.store.owner_style_profile() if len(safe_style)<5 else ""
         system=(
             "Wewe ni MAYG, msaidizi binafsi aliyeidhinishwa kujibu SMS kwa niaba ya Martin pale majibu ya kiotomatiki yamewashwa. "
             "Lengo ni kuandika kwa sauti ya Martin, si kwa mtindo wa chatbot au huduma kwa wateja. "+identity+
@@ -320,6 +339,8 @@ class AIEngine:
         )
         if safe_style:
             system+="\nMIFANO HALISI YA UANDISHI WA MARTIN ("+style_scope+"):\n"+"\n".join("- "+x for x in safe_style)
+        elif general_style:
+            system+="\\n"+general_style
         msgs=[{"role":"system","content":system}]
         for m in history:
             if m.get("sensitive") or is_sensitive_text(m.get("body","")):
