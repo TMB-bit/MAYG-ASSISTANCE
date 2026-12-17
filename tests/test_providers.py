@@ -45,7 +45,7 @@ class ProviderCatalogTests(unittest.TestCase):
  def test_delete_provider_removes_only_selected_credentials(self):
   with tempfile.TemporaryDirectory() as d:
    p=Path(d)/".env"
-   p.write_text("# keep this comment\\nOTHER_SETTING=keep-me\\nMAYG_PROVIDER_GROQ_API_KEY=groq-secret\\nMAYG_PROVIDER_GROQ_BASE_URL=https://api.groq.com/openai/v1\\nMAYG_PROVIDER_GROQ_FREE_TIER=1\\nMAYG_PROVIDER_OPENROUTER_API_KEY=router-secret\\n")
+   p.write_text("# keep this comment\nOTHER_SETTING=keep-me\nMAYG_PROVIDER_GROQ_API_KEY=groq-secret\nMAYG_PROVIDER_GROQ_BASE_URL=https://api.groq.com/openai/v1\nMAYG_PROVIDER_GROQ_FREE_TIER=1\nMAYG_PROVIDER_OPENROUTER_API_KEY=router-secret\n")
    with patch.dict(os.environ, {"MAYG_PROVIDER_GROQ_API_KEY":"groq-secret","MAYG_PROVIDER_OPENROUTER_API_KEY":"router-secret"}, clear=True):
     result=delete_provider("groq",env_path=p)
     saved=p.read_text()
