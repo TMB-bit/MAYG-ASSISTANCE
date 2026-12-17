@@ -203,7 +203,12 @@ class Store:
                 (now-60,)
             ).fetchone()["n"])
         daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE " + usage_filter + " AND created_at>=?",(day_start,)).fetchone()["n"])
-        provider_daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE provider IN (?,?,?,?) AND created_at>=?",("chat:"+provider,"discovery:"+provider,"playground:"+provider,provider,day_start)).fetchone()["n"])
+        if usage_class == "playground":
+            provider_daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE provider=? AND created_at>=?",("playground:"+provider,day_start)).fetchone()["n"])
+        elif usage_class == "discovery":
+            provider_daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE provider=? AND created_at>=?",("discovery:"+provider,day_start)).fetchone()["n"])
+        else:
+            provider_daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE provider IN (?,?,?) AND created_at>=?",("chat:"+provider,"discovery:"+provider,provider,day_start)).fetchone()["n"])
         if minute>=max(1,int(max_per_minute)): raise RuntimeError(f"Kikomo cha ulinzi: maombi {max_per_minute} kwa dakika yamefikiwa.")
         if provider_daily>=max(1,int(max_daily)): raise RuntimeError(f"Kikomo cha ulinzi: provider amefikia maombi {max_daily} kwa siku.")
         daily_limit={"discovery":120,"playground":30,"chat":60}[usage_class]
