@@ -599,8 +599,8 @@ class AIModelCacheIsolationTests(unittest.TestCase):
                  patch("mayg.provider_catalog.discover_provider_catalog", return_value={"models":[]}):
                 engine.discover_models(force=True,provider_id="gemini")
                 engine.discover_models(force=True)
-            self.assertTrue(store.get("free_model_candidates_v3:gemini"))
-            self.assertTrue(store.get("free_model_candidates_v3:all"))
+            self.assertTrue(store.get("free_model_candidates_v4:gemini"))
+            self.assertTrue(store.get("free_model_candidates_v4:all"))
             store.close()
 
 
@@ -744,3 +744,81 @@ class PlaygroundUsageIsolationTests(unittest.TestCase):
             self.assertEqual(result["answer"],"Nipo salama.")
             self.assertEqual(calls,["playground"])
             store.close()
+
+class AIMultiModelFallbackTests(unittest.TestCase):
+    def test_live_reply_falls_back_to_another_model_on_the_same_provider(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from mayg.core import AIEngine
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(directory + "/mayg.sqlite3")
+            engine = AIEngine(SimpleNamespace(request_timeout=15), store)
+            base = "https://openrouter.ai/api/v1"
+            candidates = [
+                {"base": base, "model": "provider/bad-model", "provider": "OpenRouter", "key": "test-key"},
+                {"base": base, "model": "provider/good-model", "provider": "OpenRouter", "key": "test-key"},
+                {"base": base, "model": "provider/backup-model", "provider": "OpenRouter", "key": "test-key"},
+            ]
+            engine.messages_for = lambda number, new_message=None: []
+            engine.discover_models = lambda: list(candidates)
+            attempts = []
+
+            def guarded_chat(base_url, key, model, messages, timeout=None, usage_class="chat"):
+                attempts.append(model)
+                if model == "provider/bad-model":
+                    raise RuntimeError("AI HTTP 400: tool-call-only model")
+                return "Nimejibu kwa mafanikio."
+
+            engine._guarded_chat = guarded_chat
+            with patch("random.shuffle", lambda items: None):
+                answer = engine.reply("+255712345678", "Habari")
+
+            self.assertEqual(answer, "Nimejibu kwa mafanikio.")
+            self.assertEqual(attempts, ["provider/bad-model", "provider/good-model"])
+            self.assertEqual(store.get("active_free_model"), base + "|provider/good-model")
+            store.close()
+
+    def test_playground_tries_second_model_from_the_same_provider(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from mayg.core import AIEngine
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(directory + "/playground.sqlite3")
+            engine = AIEngine(SimpleNamespace(request_timeout=10), store)
+            base = "https://openrouter.ai/api/v1"
+            engine.discover_models = lambda: [
+                {"base": base, "model": "provider/bad-model", "provider": "OpenRouter", "key": "test-key"},
+                {"base": base, "model": "provider/good-model", "provider": "OpenRouter", "key": "test-key"},
+            ]
+            attempts = []
+
+            def guarded_chat(base_url, key, model, messages, timeout=None, usage_class="chat"):
+                attempts.append((model, timeout, usage_class))
+                if model == "provider/bad-model":
+                    raise RuntimeError("AI HTTP 400: model cannot answer ordinary chat")
+                return "Jibu la majaribio limefanikiwa."
+
+            engine._guarded_chat = guarded_chat
+            with patch("random.shuffle", lambda items: None):
+                result = engine.test_prompt("Habari MAYG")
+
+            self.assertEqual(result["model"], "provider/good-model")
+            self.assertEqual(attempts[0][0], "provider/bad-model")
+            self.assertEqual(attempts[1], ("provider/good-model", 10, "playground"))
+            store.close()
+
+    def test_provider_changes_invalidate_global_and_scoped_model_caches(self):
+        from types import SimpleNamespace
+        from mayg.core import AIEngine
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(directory + "/cache.sqlite3")
+            engine = AIEngine(SimpleNamespace(request_timeout=10), store)
+            for scope in ("all", "openrouter", "groq", "gemini", "cloudflare", "sambanova", "cohere"):
+                store.set("free_model_candidates_v4:" + scope, "{\\"checked_at\\":9999999999}")
+            engine.invalidate_model_cache()
+            for scope in ("all", "openrouter", "groq", "gemini", "cloudflare", "sambanova", "cohere"):
+                self.assertEqual(store.get("free_model_candidates_v4:" + scope), "{}")
+            store.close()
+
