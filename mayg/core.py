@@ -1413,12 +1413,29 @@ class MAYGBot:
             if cid: self.bridge.ack(cid,ok,result)
     def run(self):
         if not self.cfg.owner_phone: raise RuntimeError("Weka MAYG_OWNER_PHONE kwenye .env kabla ya kuanza.")
-        print("MAYG imeanza. Majibu ya AI yamezimwa kwa default.")
+        print("MAYG imeanza.")
         print(f"Owner verified={self.verified()} AI ready={self.cfg.ai_ready()} Bridge ready={self.cfg.bridge_ready()}")
         print(f"Contacts zimeingizwa: {self.import_contacts()}; SMS za historia zimeingizwa: {self.import_history()}")
         if self.cfg.bridge_url and self.cfg.bridge_enrollment_secret and self.cfg.bridge_device_token:
             try: print("Bridge enrollment:",self.bridge.enroll())
             except Exception as e: print(f"Bridge enrollment haikufanikiwa: {e}")
+        # Enable automatic AI replies only after owner verification, configured
+        # credentials, and discovery of at least one verified-free model.
+        try:
+            if self.verified() and self.cfg.ai_ready():
+                available=self.ai.discover_models(force=True)
+                if available:
+                    self.store.set("auto_replies_active","1")
+                    print(f"AI imewashwa automatic: modeli {len(available)} za bure zimethibitishwa.")
+                else:
+                    self.store.set("auto_replies_active","0")
+                    print("AI imebaki OFF: hakuna modeli ya bure iliyothibitishwa.")
+            else:
+                self.store.set("auto_replies_active","0")
+                print("AI imebaki OFF: mmiliki hajathibitishwa au provider hajakamilika.")
+        except Exception as e:
+            self.store.set("auto_replies_active","0")
+            print(f"AI imebaki OFF kwa usalama: {str(e)[:180]}")
         heartbeat=0
         last_sms_poll=0
         while True:
