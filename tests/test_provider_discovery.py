@@ -89,7 +89,7 @@ class ConfiguredProviderDiscoveryTests(unittest.TestCase):
                 {"id": "groq", "label": "Groq",
                  "base_url": "https://api.groq.com/openai/v1", "api_key": "groq-secret", "api_style": "openai"},
             ]
-            store.set("free_model_candidates_v3", json.dumps({
+            store.set("free_model_candidates_v3:groq", json.dumps({
                 "checked_at": time.time(),
                 "models": [
                     {"base": "https://openrouter.ai/api/v1", "model": "or/free", "provider": "OpenRouter"},
