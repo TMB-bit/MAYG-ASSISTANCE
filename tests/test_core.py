@@ -583,3 +583,28 @@ class StrictAIUsageGuardTests(unittest.TestCase):
                 store.reserve_ai_call("provider-new",now=now+60*61)
             store.close()
 
+    def test_legacy_usage_rows_still_count_toward_chat_daily_limit(self):
+        with tempfile.TemporaryDirectory() as d:
+            store=Store(d+"/guard.sqlite3")
+            now=1_800_000_000
+            for i in range(59):
+                store.db.execute("INSERT INTO ai_usage(provider,created_at) VALUES(?,?)",("legacy-provider-"+str(i),now))
+            store.db.commit()
+            with self.assertRaisesRegex(RuntimeError,"60 ya AI kwa siku"):
+                store.reserve_ai_call("new-provider",now=now)
+            store.close()
+
+    def test_discovery_daily_budget_is_independent_of_chat_daily_budget(self):
+        with tempfile.TemporaryDirectory() as d:
+            store=Store(d+"/guard.sqlite3")
+            now=1_800_000_000
+            for i in range(60):
+                store.reserve_ai_call("chat-provider-"+str(i),now=now+i*61)
+            for i in range(120):
+                store.reserve_ai_call("discovery-provider-"+str(i),now=now+i*61,
+                                      max_per_minute=200,usage_class="discovery")
+            with self.assertRaisesRegex(RuntimeError,"120 ya discovery kwa siku"):
+                store.reserve_ai_call("discovery-over-limit",now=now+120*61,
+                                      max_per_minute=200,usage_class="discovery")
+            store.close()
+
