@@ -24,8 +24,27 @@ def parse_free_models(payload):
         pricing = item.get("pricing")
         if not isinstance(pricing, dict):
             continue
-        if _zero_price(pricing.get("prompt")) and _zero_price(pricing.get("completion")):
-            result.append(str(item["id"]))
+        if not (_zero_price(pricing.get("prompt")) and _zero_price(pricing.get("completion"))):
+            continue
+
+        model_id = str(item["id"])
+        # Keep the SMS engine focused on text-generation models. Some providers
+        # expose audio/music-only models in /models with zero pricing; they fail
+        # ordinary text chat requests (for example, Lyria audio generation).
+        lowered = model_id.lower()
+        if any(marker in lowered for marker in (
+            "lyria", "text-to-speech", "text_to_speech", "tts-", "speech-generation",
+            "audio-generation", "music-generation",
+        )):
+            continue
+
+        architecture = item.get("architecture")
+        if isinstance(architecture, dict):
+            outputs = architecture.get("output_modalities")
+            if isinstance(outputs, list) and outputs and "text" not in outputs:
+                continue
+
+        result.append(model_id)
     return sorted(set(result))
 
 
