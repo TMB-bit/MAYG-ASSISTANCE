@@ -94,7 +94,7 @@ class ProviderCatalogTests(unittest.TestCase):
 
     def test_validation_rejects_unsupported_free_tier_before_network(self):
         with patch("mayg.provider_catalog.discover_provider_catalog") as discover:
-            with self.assertRaisesRegex(ValueError, "free-tier mode"):
+            with self.assertRaisesRegex(ValueError, "(?i)free-tier mode"):
                 validate_provider_credentials(
                     "sambanova", api_key="key",
                     base_url="https://api.sambanova.ai/v1",
