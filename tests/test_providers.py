@@ -1,0 +1,28 @@
+import tempfile
+import unittest
+from pathlib import Path
+from mayg.providers import PROVIDERS, env_names, list_providers, save_provider
+
+class ProviderCatalogTests(unittest.TestCase):
+ def test_six_providers(self):
+  self.assertEqual(set(PROVIDERS),{"openrouter","groq","gemini","cloudflare","sambanova","cohere"})
+ def test_cloudflare_requires_account_id(self):
+  with tempfile.TemporaryDirectory() as d:
+   with self.assertRaisesRegex(ValueError,"Account ID"): save_provider("cloudflare","token",env_path=Path(d)/".env")
+ def test_local_storage_is_private_and_summary_masks_key(self):
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d)/".env"; result=save_provider("groq","gsk_test_secret_123",env_path=p)
+   self.assertIn("MAYG_PROVIDER_GROQ_API_KEY=gsk_test_secret_123",p.read_text())
+   self.assertNotIn("gsk_test_secret_123",str(result)); self.assertEqual(p.stat().st_mode&0o777,0o600)
+ def test_cloudflare_account_id_saved(self):
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d)/".env"; save_provider("cloudflare","cf_token",account_id="acct-123",env_path=p)
+   self.assertIn(env_names("cloudflare")["account_id"]+"=acct-123",p.read_text())
+ def test_unknown_provider_and_http_url_rejected(self):
+  with tempfile.TemporaryDirectory() as d:
+   with self.assertRaises(ValueError): save_provider("unknown","key",env_path=Path(d)/".env")
+   with self.assertRaisesRegex(ValueError,"HTTPS"): save_provider("groq","key","http://example.com/v1",env_path=Path(d)/".env")
+ def test_listing_never_returns_raw_key(self):
+  rows=list_providers({"MAYG_PROVIDER_OPENROUTER_API_KEY":"or-secret-value"})
+  self.assertNotIn("or-secret-value",str(rows))
+if __name__=="__main__": unittest.main()
