@@ -293,24 +293,32 @@ class AIEngine:
 
     def discover_models(self, force=False):
         from .ai_manager import discover_free_models
-        cache_key="free_model_candidates_v2"
+        from .providers import configured_openai_providers
+        cache_key="free_model_candidates_v3"
+        configured=configured_openai_providers()
         try:
             saved=json.loads(self.store.get(cache_key,"{}"))
             if not force and time.time()-float(saved.get("checked_at",0)) < self.MODEL_CACHE_SECONDS:
                 cached=saved.get("models",[])
                 credentials={self.cfg.ai_primary_url:self.cfg.ai_primary_key,
                              self.cfg.ai_backup_url:self.cfg.ai_backup_key}
+                credentials.update({item["base_url"]:item["api_key"] for item in configured})
                 return [dict(item,key=credentials.get(item.get("base"),""))
                         for item in cached if credentials.get(item.get("base"))]
         except (ValueError,TypeError,AttributeError):
             pass
         candidates=[]
-        for base,key,label in ((self.cfg.ai_primary_url,self.cfg.ai_primary_key,"primary"),
-                               (self.cfg.ai_backup_url,self.cfg.ai_backup_key,"backup")):
-            if not(base and key): continue
+        sources=[(self.cfg.ai_primary_url,self.cfg.ai_primary_key,"primary"),
+                 (self.cfg.ai_backup_url,self.cfg.ai_backup_key,"backup")]
+        sources.extend((item["base_url"],item["api_key"],item["label"]) for item in configured)
+        seen_bases=set()
+        for base,key,label in sources:
+            if not(base and key) or base in seen_bases: continue
+            seen_bases.add(base)
             try:
                 # Count forced /models discovery too, so repeated dashboard tests
-                # cannot bypass the strict provider request guard.
+                # cannot bypass the strict provider request guard. The parser
+                # accepts a model only when both input and output prices are explicit zero.
                 self.store.reserve_ai_call(base)
                 discovered=discover_free_models(base,key,self.cfg.request_timeout)
             except RuntimeError:
@@ -1041,6 +1049,7 @@ class MAYGBot:
                     summary=save_provider(provider_id,str(p.get("api_key","")),
                         str(p.get("base_url","")),str(p.get("account_id","")),env_path=".env")
                     self.store.set("free_model_candidates_v2","{}")
+                    self.store.set("free_model_candidates_v3","{}")
                     self.store.set("active_free_model","")
                     self.store.set("feedback_free_model","")
                     self.store.set("tested_free_models","[]")
