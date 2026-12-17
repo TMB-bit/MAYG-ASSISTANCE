@@ -301,7 +301,7 @@ def safe_ai_reply(text):
 class AIEngine:
     MODEL_CACHE_SECONDS = 6 * 60 * 60
     LIVE_REPLY_TIMEOUT_SECONDS = 8
-    LIVE_REPLY_MAX_MODELS = 6
+    LIVE_REPLY_MAX_MODELS = 4
 
     def __init__(self,cfg,store):
         self.cfg=cfg; self.store=store
