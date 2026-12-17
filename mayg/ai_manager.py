@@ -32,17 +32,27 @@ def parse_free_models(payload):
         # expose audio/music-only models in /models with zero pricing; they fail
         # ordinary text chat requests (for example, Lyria audio generation).
         lowered = model_id.lower()
+        # Some free catalogs include tool-call-only models. They reject ordinary
+        # chat requests unless the caller supplies a tools array, which MAYG does
+        # not use for SMS or Playground. Exclude those, plus non-chat media models.
         if any(marker in lowered for marker in (
+            "toolcall", "tool-call", "tool_call", "function-call-only", "function_call_only",
             "lyria", "text-to-speech", "text_to_speech", "tts-", "speech-generation",
-            "audio-generation", "music-generation",
+            "audio-generation", "music-generation", "video-generation", "image-generation",
+            "embedding", "embed-",
         )):
             continue
 
         architecture = item.get("architecture")
         if isinstance(architecture, dict):
+            inputs = architecture.get("input_modalities")
+            if isinstance(inputs, list) and inputs:
+                if "text" not in [str(value).lower() for value in inputs]:
+                    continue
             outputs = architecture.get("output_modalities")
-            if isinstance(outputs, list) and outputs and "text" not in outputs:
-                continue
+            if isinstance(outputs, list) and outputs:
+                if "text" not in [str(value).lower() for value in outputs]:
+                    continue
 
         result.append(model_id)
     return sorted(set(result))
