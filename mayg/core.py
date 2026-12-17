@@ -170,8 +170,8 @@ class Store:
         """Conservative language hint; unknown is safer than guessing."""
         sw_words=("habari","poa","sawa","nipo","uko","vipi","kweli","basi","sasa","nime","nitaku","asante","wapi","vp","yupo","jana","kesho","shikamoo","mambo","salama","ndio","hapana","tafadhali","ukoje","umefika")
         en_words=("hello","okay","ok","thanks","thank","sorry","sure","fine","later","please","good","morning","night","what","where","how","are","you","bro","can","will","have")
-        sw=sum(1 for body in texts for word in sw_words if re.search(r"\\b"+re.escape(word)+r"\\b",body,re.I))
-        en=sum(1 for body in texts for word in en_words if re.search(r"\\b"+re.escape(word)+r"\\b",body,re.I))
+        sw=sum(1 for body in texts for word in sw_words if re.search(r"\b"+re.escape(word)+r"\b",body,re.I))
+        en=sum(1 for body in texts for word in en_words if re.search(r"\b"+re.escape(word)+r"\b",body,re.I))
         if sw and en and min(sw,en)>=max(sw,en)*0.35: return "Kiswahili na Kiingereza (mchanganyiko)"
         if sw>en: return "Kiswahili"
         if en>sw: return "Kiingereza"
@@ -203,7 +203,7 @@ class Store:
                      "Martin kwa mtu huyu huandika ujumbe wenye maelezo zaidi." if avg>=18 else
                      "Martin kwa mtu huyu hutumia urefu wa wastani.")
             if sum(1 for x in texts if x==x.lower())/len(texts)>=0.7: summary+=" Mara nyingi hutumia herufi ndogo."
-            if sum(1 for x in texts if re.search(r"[\\U0001F300-\\U0001FAFF]",x))/len(texts)>=0.25: summary+=" Hutumia emoji mara kwa mara."
+            if sum(1 for x in texts if re.search(r"[\U0001F300-\U0001FAFF]",x))/len(texts)>=0.25: summary+=" Hutumia emoji mara kwa mara."
         self.db.execute(
             "INSERT INTO contact_intelligence(number,language,incoming_language,style_summary,updated_at) VALUES(?,?,?,?,?) "
             "ON CONFLICT(number) DO UPDATE SET language=excluded.language,incoming_language=excluded.incoming_language,style_summary=excluded.style_summary,updated_at=excluded.updated_at",
