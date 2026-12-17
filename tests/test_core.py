@@ -539,3 +539,34 @@ class CoreTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StrictAIUsageGuardTests(unittest.TestCase):
+    def test_provider_daily_limit_blocks_thirty_first_call(self):
+        with tempfile.TemporaryDirectory() as d:
+            store=Store(d+"/guard.sqlite3")
+            now=1_800_000_000
+            for i in range(30):
+                store.reserve_ai_call("https://groq.example",now=now+i*61)
+            with self.assertRaisesRegex(RuntimeError,"30 kwa siku"):
+                store.reserve_ai_call("https://groq.example",now=now+30*61)
+            store.close()
+
+    def test_provider_cooldown_blocks_requests(self):
+        with tempfile.TemporaryDirectory() as d:
+            store=Store(d+"/guard.sqlite3")
+            store.cooldown_ai_provider("https://gemini.example",seconds=3600,reason="429")
+            with self.assertRaisesRegex(RuntimeError,"cooldown"):
+                store.reserve_ai_call("https://gemini.example")
+            store.close()
+
+    def test_global_daily_limit_blocks_sixty_first_call(self):
+        with tempfile.TemporaryDirectory() as d:
+            store=Store(d+"/guard.sqlite3")
+            now=1_800_000_000
+            for i in range(60):
+                store.reserve_ai_call("provider-"+str(i),now=now+i*61)
+            with self.assertRaisesRegex(RuntimeError,"60 ya AI kwa siku"):
+                store.reserve_ai_call("provider-new",now=now+60*61)
+            store.close()
+
