@@ -552,6 +552,16 @@ class StrictAIUsageGuardTests(unittest.TestCase):
                 store.reserve_ai_call("https://groq.example",now=now+30*61)
             store.close()
 
+    def test_discovery_budget_can_be_separate_from_chat_budget(self):
+        with tempfile.TemporaryDirectory() as d:
+            store=Store(d+"/guard.sqlite3")
+            now=1_800_000_000
+            for i in range(4):
+                store.reserve_ai_call("https://catalog.example",now=now,max_per_minute=12)
+            with self.assertRaisesRegex(RuntimeError,"4 kwa dakika"):
+                store.reserve_ai_call("https://chat.example",now=now)
+            store.close()
+
     def test_provider_cooldown_blocks_requests(self):
         with tempfile.TemporaryDirectory() as d:
             store=Store(d+"/guard.sqlite3")
