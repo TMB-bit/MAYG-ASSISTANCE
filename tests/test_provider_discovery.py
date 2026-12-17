@@ -41,7 +41,7 @@ class ConfiguredProviderDiscoveryTests(unittest.TestCase):
             ]
             def discover(base, key, timeout):
                 return ["verified/free-model"]
-            with patch("mayg.providers.configured_openai_providers", return_value=providers), \\
+            with patch("mayg.providers.configured_openai_providers", return_value=providers), \
                  patch("mayg.ai_manager.discover_free_models", side_effect=discover):
                 candidates = engine.discover_models(force=True, provider_id="groq")
             self.assertEqual(len(candidates), 1)
