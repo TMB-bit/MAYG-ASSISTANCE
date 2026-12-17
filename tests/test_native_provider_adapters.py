@@ -74,7 +74,7 @@ class NativeProviderAdapterTests(unittest.TestCase):
         self.assertEqual(answer, "Habari")
         request = seen[0]
         self.assertTrue(request.full_url.endswith("/models/gemini-flash:generateContent"))
-        self.assertEqual(request.get_header("x-goog-api-key"), "provider-secret")
+        self.assertEqual(request.get_header("X-goog-api-key"), "provider-secret")
         body = json.loads(request.data)
         self.assertEqual(body["systemInstruction"]["parts"][0]["text"], "Jibu kwa Kiswahili.")
         self.assertEqual(body["contents"][1]["role"], "model")
