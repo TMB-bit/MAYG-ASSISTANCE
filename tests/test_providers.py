@@ -12,6 +12,11 @@ class ProviderCatalogTests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as d:
    with patch.dict(os.environ, {"MAYG_PROVIDER_CLOUDFLARE_ACCOUNT_ID":""}, clear=True):
     with self.assertRaisesRegex(ValueError,"Account ID"): save_provider("cloudflare","token",env_path=Path(d)/".env")
+ def test_positional_env_path_remains_compatible(self):
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d)/".env"
+   save_provider("groq","gsk_test_key","https://api.groq.com/openai/v1","",p)
+   self.assertTrue(p.exists())
  def test_local_storage_is_private_and_summary_masks_key(self):
   with tempfile.TemporaryDirectory() as d:
    p=Path(d)/".env"; result=save_provider("groq","gsk_test_secret_123",env_path=p)
