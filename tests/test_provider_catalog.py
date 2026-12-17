@@ -31,7 +31,7 @@ class ProviderCatalogTests(unittest.TestCase):
         ]}
         rows = _model_rows("cohere", payload)
         self.assertEqual([x["model"] for x in rows], ["command-a"])
-        self.assertEqual(rows[0]["pricing"], "key_tier_dependent")
+        self.assertEqual(rows[0]["pricing"], "trial_key_required")
         self.assertFalse(rows[0]["free_verified"])
 
     def test_openai_catalog_requires_explicit_zero_input_and_output_prices(self):
