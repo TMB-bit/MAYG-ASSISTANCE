@@ -52,13 +52,14 @@ def save_provider(provider_id, api_key, base_url="", account_id="", free_tier=Fa
    if line and not line.startswith("#") and "=" in line:
     k,v=line.split("=",1); values[k.strip()]=v.strip().strip('"').strip("'")
  if not api_key: api_key=str(values.get(names["api_key"]) or os.environ.get(names["api_key"],"")).strip()
- if not api_key or len(api_key)>1000 or "\\n" in api_key or "\\r" in api_key: raise ValueError("API key haipo au si sahihi.")
+ if not api_key or len(api_key)>1000 or "\n" in api_key or "\r" in api_key: raise ValueError("API key haipo au si sahihi.")
  if not account_id and spec["account_id_required"]: account_id=str(values.get(names["account_id"]) or os.environ.get(names["account_id"],"")).strip()
  parsed=urlparse(base_url)
  if parsed.scheme!="https" or not parsed.netloc or parsed.username or parsed.password: raise ValueError("API URL lazima iwe HTTPS halali.")
  if spec["account_id_required"] and not account_id: raise ValueError("Cloudflare Account ID inahitajika.")
- if len(account_id)>200 or "\\n" in account_id or "\\r" in account_id: raise ValueError("Account ID si sahihi.")
- values[names["base_url"]]=base_url; values[names["api_key"]]=api_key if spec["account_id_required"]: values[names["account_id"]]=account_id
+ if len(account_id)>200 or "\n" in account_id or "\r" in account_id: raise ValueError("Account ID si sahihi.")
+ values[names["base_url"]]=base_url; values[names["api_key"]]=api_key
+ if spec["account_id_required"]: values[names["account_id"]]=account_id
  else: values.pop(names["account_id"],None)
  if free_tier and not spec.get("free_tier_supported"):
   raise ValueError("Provider huyu hana free-tier mode iliyothibitishwa na MAYG; tumia modeli zenye bei ya sifuri iliyo wazi.")
