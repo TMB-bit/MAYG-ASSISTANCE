@@ -587,8 +587,8 @@ class StrictAIUsageGuardTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             store=Store(d+"/guard.sqlite3")
             now=1_800_000_000
-            for i in range(59):
-                store.db.execute("INSERT INTO ai_usage(provider,created_at) VALUES(?,?)",("legacy-provider-"+str(i),now-(59-i)*61))
+            for i in range(60):
+                store.db.execute("INSERT INTO ai_usage(provider,created_at) VALUES(?,?)",("legacy-provider-"+str(i),now-(60-i)*61))
             store.db.commit()
             with self.assertRaisesRegex(RuntimeError,"60 ya AI kwa siku"):
                 store.reserve_ai_call("new-provider",now=now,max_per_minute=100)
