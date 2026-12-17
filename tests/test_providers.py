@@ -27,6 +27,9 @@ class ProviderCatalogTests(unittest.TestCase):
    p=Path(d)/".env"
    result=save_provider("groq","gsk_test_key",free_tier=True,env_path=p)
    self.assertTrue(result["free_tier_enabled"])
+   updated=save_provider("groq","",free_tier=False,env_path=p)
+   self.assertFalse(updated["free_tier_enabled"])
+   self.assertIn("MAYG_PROVIDER_GROQ_API_KEY=gsk_test_key",p.read_text())
    self.assertIn("MAYG_PROVIDER_GROQ_FREE_TIER=1",p.read_text())
    with self.assertRaisesRegex(ValueError,"free-tier mode"):
     save_provider("sambanova","sn-key",free_tier=True,env_path=p)
