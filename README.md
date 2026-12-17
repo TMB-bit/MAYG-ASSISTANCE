@@ -8,7 +8,6 @@ MAYG ni msaidizi wa SMS unaoendeshwa kwenye Android kupitia Termux. Termux ndiyo
 - Python na Git ndani ya Termux.
 - API key ya provider inaweza kuongezwa baadaye kupitia Admin Dashboard; si lazima iwepo kabla ya kuanza MAYG.
 - MAYG SMS Bridge Worker, D1 na PWA zikiwa deployed Cloudflare.
-- MAYG SMS Bridge Worker, D1 na PWA zikiwa deployed Cloudflare.
 
 ## Kusakinisha / kusasisha kwenye Termux
 
@@ -68,7 +67,7 @@ Kisha washa:
 .anza
 ~~~
 
-MAYG hutumia modeli zenye bei ya input na output iliyo wazi kuwa sifuri, au modeli za free-tier kwa Groq, Gemini na Cloudflare pale Admin anapowasha uthibitisho wa mpango wa bure wa akaunti hiyo. Free-tier mode si dhamana ya kutokuwa na billing: hakikisha billing imezimwa na masharti ya provider yanaruhusu matumizi ya bure. Modeli huchaguliwa kwa bahati nasibu kwa kuzingatia modeli kuu/akiba; ikifeli, MAYG hujaribu hadi providers sita tofauti. Ikiwa hakuna modeli salama iliyothibitishwa au zote zikifeli, haitatuma jibu la AI.
+MAYG hutumia modeli zenye bei ya input na output iliyo wazi kuwa sifuri, au modeli za free-tier kwa Groq, Gemini na Cloudflare pale Admin anapowasha uthibitisho wa mpango wa bure wa akaunti hiyo. Free-tier mode si dhamana ya kutokuwa na billing: hakikisha billing imezimwa na masharti ya provider yanaruhusu matumizi ya bure. Modeli huchaguliwa kwa bahati nasibu kwa kuzingatia modeli kuu/akiba; ikifeli, MAYG hujaribu hadi providers nne tofauti kwa kila jibu, kulingana na kikomo cha maombi kwa dakika. Ikiwa hakuna modeli salama iliyothibitishwa au zote zikifeli, haitatuma jibu la AI.
 
 ## Amri za mmiliki
 
@@ -118,7 +117,7 @@ Msaidizi anaweza kufanya majaribio, kusawazisha SMS, kusimamia mazungumzo na kut
 
 Baada ya kuunganisha MAYG na Bridge, ingia kwenye [PWA Dashboard](https://mayg-sms-bridge.pages.dev) kwa token yenye role ya Admin, kisha fungua **AI Assistant**.
 
-Usanidi wa provider una hatua tatu:
+Usanidi wa provider una hatua nne:
 1. **Weka provider:** chagua OpenRouter, Groq, Google Gemini, Cloudflare Workers AI, SambaNova au Cohere; weka API key. Cloudflare inahitaji pia Account ID. Kwa Groq, Gemini na Cloudflare unaweza kuwasha free-tier mode tu baada ya kuthibitisha kuwa akaunti iko kwenye mpango wa bure.
 2. **Thibitisha kisha hifadhi:** MAYG hutuma ombi la kusoma katalogi ili kuthibitisha key, URL na ruhusa. Provider ikikataa key, MAYG haiihifadhi.
 3. **Gundua modeli:** MAYG huuliza katalogi ya provider uliyochagua pekee na kuonyesha modeli pamoja na hali ya uthibitisho wa bei.
