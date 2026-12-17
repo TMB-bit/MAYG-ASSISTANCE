@@ -56,7 +56,6 @@ class ProviderCatalogTests(unittest.TestCase):
     self.assertIn("MAYG_PROVIDER_OPENROUTER_API_KEY=router-secret",saved)
     self.assertNotIn("MAYG_PROVIDER_GROQ_API_KEY",os.environ)
     self.assertEqual(os.environ["MAYG_PROVIDER_OPENROUTER_API_KEY"],"router-secret")
-    self.assertFalse(list_providers()["groq"=="never"] if False else False)
  def test_delete_unknown_provider_rejected(self):
   with tempfile.TemporaryDirectory() as d:
    with self.assertRaises(ValueError):
