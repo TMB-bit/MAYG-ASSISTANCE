@@ -430,7 +430,7 @@ class AIEngine:
         for item in refreshed:
             if (item["base"],item["model"]) in known: continue
             try:
-                answer=self._chat(item["base"],item["key"],item["model"],msgs)
+                answer=self._guarded_chat(item["base"],item["key"],item["model"],msgs)
                 if not safe_ai_reply(answer): raise RuntimeError("Jibu limezuiwa na ukaguzi wa usalama.")
                 self.store.set("last_model_used",item["model"])
                 self.store.set("active_free_model",item["base"]+"|"+item["model"])
@@ -454,7 +454,7 @@ class AIEngine:
         errors=[]
         for item in candidates:
             try:
-                answer=self._chat(item["base"],item["key"],item["model"],[
+                answer=self._guarded_chat(item["base"],item["key"],item["model"],[
                     {"role":"system","content":"Wewe ni MAYG AI Playground. Jibu swali la mtumiaji kwa Kiswahili au lugha aliyotumia. Hili ni jaribio la mazungumzo; usitume SMS, usidai umefanya vitendo kwenye simu, na usiombe siri."},
                     {"role":"user","content":prompt}])
                 if not safe_ai_reply(answer): raise RuntimeError("Jibu limezuiwa na ukaguzi wa usalama.")
@@ -474,7 +474,7 @@ class AIEngine:
         candidates=self.discover_models(force=True)
         item=next((x for x in candidates if x["model"]==model and (not base or x["base"]==base)),None)
         if not item: raise ValueError("Modeli haipo kwenye orodha ya free models iliyogunduliwa.")
-        answer=self._chat(item["base"],item["key"],item["model"],[
+        answer=self._guarded_chat(item["base"],item["key"],item["model"],[
             {"role":"system","content":"Wewe ni MAYG AI Playground. Jibu swali la mtumiaji kwa lugha aliyotumia. Hili ni jaribio tu; usitume SMS wala kudai umefanya vitendo."},
             {"role":"user","content":prompt}],timeout=min(self.cfg.request_timeout,20))
         if not safe_ai_reply(answer): raise RuntimeError("Jibu limezuiwa na ukaguzi wa usalama.")
@@ -494,7 +494,7 @@ class AIEngine:
         results=[]
         for item in batch:
             try:
-                answer=self._chat(item["base"],item["key"],item["model"],[
+                answer=self._guarded_chat(item["base"],item["key"],item["model"],[
                     {"role":"system","content":"Wewe ni MAYG AI Playground. Jibu swali la mtumiaji kwa lugha aliyotumia. Hili ni jaribio tu; usitume SMS wala kudai umefanya vitendo."},
                     {"role":"user","content":prompt}],timeout=min(self.cfg.request_timeout,12))
                 if not safe_ai_reply(answer): raise RuntimeError("Jibu limezuiwa na ukaguzi wa usalama.")
@@ -519,7 +519,7 @@ class AIEngine:
         last="Jaribio halijafaulu."
         for item in candidates:
             try:
-                answer=self._chat(item["base"],item["key"],item["model"],
+                answer=self._guarded_chat(item["base"],item["key"],item["model"],
                     [{"role":"system","content":"Jibu kwa Kiswahili sentensi moja fupi."},
                      {"role":"user","content":"Andika salamu fupi ya majaribio."}])
                 if not safe_ai_reply(answer): raise RuntimeError("Jibu limezuiwa na ukaguzi wa usalama.")
