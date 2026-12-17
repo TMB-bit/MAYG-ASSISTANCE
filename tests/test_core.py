@@ -580,6 +580,30 @@ if __name__ == "__main__":
             store.close()
 
 
+class AIModelCacheIsolationTests(unittest.TestCase):
+    def test_provider_discovery_does_not_overwrite_global_cache(self):
+        from unittest.mock import patch, MagicMock
+        from mayg.core import AIEngine, Store
+        with tempfile.TemporaryDirectory() as d:
+            store=Store(d+"/cache.sqlite3")
+            cfg=MagicMock()
+            cfg.ai_primary_url=""
+            cfg.ai_primary_key=""
+            cfg.ai_backup_url=""
+            cfg.ai_backup_key=""
+            cfg.request_timeout=5
+            engine=AIEngine(cfg,store)
+            with patch("mayg.providers.configured_provider_credentials", return_value=[]), \
+                 patch("mayg.providers.provider_spec", return_value={"api_style":"gemini"}), \
+                 patch("mayg.ai_manager.discover_free_models", return_value=[]), \
+                 patch("mayg.provider_catalog.discover_provider_catalog", return_value={"models":[]}):
+                engine.discover_models(force=True,provider_id="gemini")
+                engine.discover_models(force=True)
+            self.assertTrue(store.get("free_model_candidates_v3:gemini"))
+            self.assertTrue(store.get("free_model_candidates_v3:all"))
+            store.close()
+
+
 class StrictAIUsageGuardTests(unittest.TestCase):
     def test_provider_daily_limit_blocks_thirty_first_call(self):
         with tempfile.TemporaryDirectory() as d:
