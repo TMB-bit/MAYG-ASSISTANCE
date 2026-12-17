@@ -1,0 +1,74 @@
+"""MAYG six-provider catalog and private local credential storage."""
+from __future__ import annotations
+import os
+import tempfile
+from pathlib import Path
+from urllib.parse import urlparse
+
+PROVIDERS = {
+ "openrouter":{"label":"OpenRouter","base_url":"https://openrouter.ai/api/v1","api_style":"openai","account_id_required":False,"pricing_metadata":"explicit"},
+ "groq":{"label":"Groq","base_url":"https://api.groq.com/openai/v1","api_style":"openai","account_id_required":False,"pricing_metadata":"not_guaranteed"},
+ "gemini":{"label":"Google Gemini","base_url":"https://generativelanguage.googleapis.com/v1beta","api_style":"gemini","account_id_required":False,"pricing_metadata":"not_guaranteed"},
+ "cloudflare":{"label":"Cloudflare Workers AI","base_url":"https://api.cloudflare.com/client/v4","api_style":"cloudflare_workers_ai","account_id_required":True,"pricing_metadata":"not_guaranteed"},
+ "sambanova":{"label":"SambaNova","base_url":"https://api.sambanova.ai/v1","api_style":"openai","account_id_required":False,"pricing_metadata":"not_guaranteed"},
+ "cohere":{"label":"Cohere","base_url":"https://api.cohere.com/v2","api_style":"cohere","account_id_required":False,"pricing_metadata":"not_guaranteed"},
+}
+
+def provider_spec(provider_id):
+ key=str(provider_id or "").strip().lower()
+ if key not in PROVIDERS: raise ValueError("Provider haipo kwenye orodha ya MAYG.")
+ return dict(PROVIDERS[key])
+
+def env_names(provider_id):
+ provider_spec(provider_id)
+ prefix="MAYG_PROVIDER_"+provider_id.upper()+"_"
+ return {"base_url":prefix+"BASE_URL","api_key":prefix+"API_KEY","account_id":prefix+"ACCOUNT_ID"}
+
+def mask_secret(value):
+ value=str(value or "")
+ return (value[:3]+"••••••••"+value[-3:]) if len(value)>8 else ("••••••••" if value else "")
+
+def provider_summary(provider_id, env=None):
+ spec=provider_spec(provider_id); env=os.environ if env is None else env; names=env_names(provider_id)
+ return {"id":provider_id,"label":spec["label"],"base_url":env.get(names["base_url"],spec["base_url"]),
+  "configured":bool(env.get(names["api_key"])),"has_account_id":bool(env.get(names["account_id"])),
+  "masked_key":mask_secret(env.get(names["api_key"],"")),"api_style":spec["api_style"],
+  "pricing_metadata":spec["pricing_metadata"],
+  "free_policy":"accept_only_explicit_zero_input_and_output_prices"}
+
+def list_providers(env=None):
+ return [provider_summary(key,env) for key in PROVIDERS]
+
+def save_provider(provider_id, api_key, base_url="", account_id="", env_path=".env"):
+ spec=provider_spec(provider_id); names=env_names(provider_id)
+ api_key=str(api_key or "").strip(); base_url=str(base_url or spec["base_url"]).strip().rstrip("/")
+ account_id=str(account_id or "").strip()
+ if not api_key or len(api_key)>1000 or "\n" in api_key or "\r" in api_key: raise ValueError("API key haipo au si sahihi.")
+ parsed=urlparse(base_url)
+ if parsed.scheme!="https" or not parsed.netloc or parsed.username or parsed.password: raise ValueError("API URL lazima iwe HTTPS halali.")
+ if spec["account_id_required"] and not account_id: raise ValueError("Cloudflare Account ID inahitajika.")
+ if len(account_id)>200 or "\n" in account_id or "\r" in account_id: raise ValueError("Account ID si sahihi.")
+ path=Path(env_path); values={}
+ if path.exists():
+  for raw in path.read_text(encoding="utf-8").splitlines():
+   line=raw.strip()
+   if line and not line.startswith("#") and "=" in line:
+    k,v=line.split("=",1); values[k.strip()]=v.strip().strip('"').strip("'")
+ values[names["base_url"]]=base_url; values[names["api_key"]]=api_key
+ if spec["account_id_required"]: values[names["account_id"]]=account_id
+ else: values.pop(names["account_id"],None)
+ path.parent.mkdir(parents=True,exist_ok=True)
+ fd,temp_name=tempfile.mkstemp(prefix=".mayg-env-",dir=str(path.parent),text=True)
+ try:
+  with os.fdopen(fd,"w",encoding="utf-8") as stream:
+   stream.write("# MAYG configuration; keep this file private.\n")
+   stream.write("\n".join(f"{k}={v}" for k,v in values.items())+"\n")
+   stream.flush(); os.fsync(stream.fileno())
+  os.chmod(temp_name,0o600); os.replace(temp_name,path)
+  try: os.chmod(path,0o600)
+  except OSError: pass
+ finally:
+  if os.path.exists(temp_name): os.unlink(temp_name)
+ os.environ.update({names["base_url"]:base_url,names["api_key"]:api_key})
+ if spec["account_id_required"]: os.environ[names["account_id"]]=account_id
+ return provider_summary(provider_id,{**values,names["api_key"]:api_key})
