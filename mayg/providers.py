@@ -11,7 +11,7 @@ PROVIDERS = {
  "gemini":{"label":"Google Gemini","base_url":"https://generativelanguage.googleapis.com/v1beta","api_style":"gemini","account_id_required":False,"pricing_metadata":"free_tier_project_only","free_tier_supported":True},
  "cloudflare":{"label":"Cloudflare Workers AI","base_url":"https://api.cloudflare.com/client/v4","api_style":"cloudflare_workers_ai","account_id_required":True,"pricing_metadata":"workers_free_plan_only","free_tier_supported":True},
  "sambanova":{"label":"SambaNova","base_url":"https://api.sambanova.ai/v1","api_style":"openai","account_id_required":False,"pricing_metadata":"not_guaranteed"},
- "cohere":{"label":"Cohere","base_url":"https://api.cohere.com/v2","api_style":"cohere","account_id_required":False,"pricing_metadata":"trial_key_only","free_tier_supported":True},
+ "cohere":{"label":"Cohere","base_url":"https://api.cohere.com/v2","api_style":"cohere","account_id_required":False,"pricing_metadata":"trial_key_testing_only"},
 }
 
 def provider_spec(provider_id):
