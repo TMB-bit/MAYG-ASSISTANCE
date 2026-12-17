@@ -591,7 +591,7 @@ class StrictAIUsageGuardTests(unittest.TestCase):
                 store.db.execute("INSERT INTO ai_usage(provider,created_at) VALUES(?,?)",("legacy-provider-"+str(i),now))
             store.db.commit()
             with self.assertRaisesRegex(RuntimeError,"60 ya AI kwa siku"):
-                store.reserve_ai_call("new-provider",now=now)
+                store.reserve_ai_call("new-provider",now=now,max_per_minute=100)
             store.close()
 
     def test_discovery_daily_budget_is_independent_of_chat_daily_budget(self):
