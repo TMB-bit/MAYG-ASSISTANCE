@@ -7,11 +7,11 @@ from urllib.parse import urlparse
 
 PROVIDERS = {
  "openrouter":{"label":"OpenRouter","base_url":"https://openrouter.ai/api/v1","api_style":"openai","account_id_required":False,"pricing_metadata":"explicit"},
- "groq":{"label":"Groq","base_url":"https://api.groq.com/openai/v1","api_style":"openai","account_id_required":False,"pricing_metadata":"not_guaranteed"},
- "gemini":{"label":"Google Gemini","base_url":"https://generativelanguage.googleapis.com/v1beta","api_style":"gemini","account_id_required":False,"pricing_metadata":"not_guaranteed"},
- "cloudflare":{"label":"Cloudflare Workers AI","base_url":"https://api.cloudflare.com/client/v4","api_style":"cloudflare_workers_ai","account_id_required":True,"pricing_metadata":"not_guaranteed"},
+ "groq":{"label":"Groq","base_url":"https://api.groq.com/openai/v1","api_style":"openai","account_id_required":False,"pricing_metadata":"free_plan_only","free_tier_supported":True},
+ "gemini":{"label":"Google Gemini","base_url":"https://generativelanguage.googleapis.com/v1beta","api_style":"gemini","account_id_required":False,"pricing_metadata":"free_tier_project_only","free_tier_supported":True},
+ "cloudflare":{"label":"Cloudflare Workers AI","base_url":"https://api.cloudflare.com/client/v4","api_style":"cloudflare_workers_ai","account_id_required":True,"pricing_metadata":"workers_free_plan_only","free_tier_supported":True},
  "sambanova":{"label":"SambaNova","base_url":"https://api.sambanova.ai/v1","api_style":"openai","account_id_required":False,"pricing_metadata":"not_guaranteed"},
- "cohere":{"label":"Cohere","base_url":"https://api.cohere.com/v2","api_style":"cohere","account_id_required":False,"pricing_metadata":"not_guaranteed"},
+ "cohere":{"label":"Cohere","base_url":"https://api.cohere.com/v2","api_style":"cohere","account_id_required":False,"pricing_metadata":"trial_key_only","free_tier_supported":True},
 }
 
 def provider_spec(provider_id):
@@ -22,7 +22,7 @@ def provider_spec(provider_id):
 def env_names(provider_id):
  provider_spec(provider_id)
  prefix="MAYG_PROVIDER_"+provider_id.upper()+"_"
- return {"base_url":prefix+"BASE_URL","api_key":prefix+"API_KEY","account_id":prefix+"ACCOUNT_ID"}
+ return {"base_url":prefix+"BASE_URL","api_key":prefix+"API_KEY","account_id":prefix+"ACCOUNT_ID","free_tier":prefix+"FREE_TIER"}
 
 def mask_secret(value):
  value=str(value or "")
@@ -34,12 +34,14 @@ def provider_summary(provider_id, env=None):
   "configured":bool(env.get(names["api_key"])),"has_account_id":bool(env.get(names["account_id"])),
   "masked_key":mask_secret(env.get(names["api_key"],"")),"api_style":spec["api_style"],
   "pricing_metadata":spec["pricing_metadata"],
-  "free_policy":"accept_only_explicit_zero_input_and_output_prices"}
+  "free_tier_supported":bool(spec.get("free_tier_supported")),
+  "free_tier_enabled":env.get(names["free_tier"],"0")=="1",
+  "free_policy":"explicit_zero_or_confirmed_provider_free_tier"}
 
 def list_providers(env=None):
  return [provider_summary(key,env) for key in PROVIDERS]
 
-def save_provider(provider_id, api_key, base_url="", account_id="", env_path=".env"):
+def save_provider(provider_id, api_key, base_url="", account_id="", free_tier=False, env_path=".env"):
  spec=provider_spec(provider_id); names=env_names(provider_id)
  api_key=str(api_key or "").strip(); base_url=str(base_url or spec["base_url"]).strip().rstrip("/")
  account_id=str(account_id or "").strip()
@@ -57,6 +59,9 @@ def save_provider(provider_id, api_key, base_url="", account_id="", env_path=".e
  values[names["base_url"]]=base_url; values[names["api_key"]]=api_key
  if spec["account_id_required"]: values[names["account_id"]]=account_id
  else: values.pop(names["account_id"],None)
+ if free_tier and not spec.get("free_tier_supported"):
+  raise ValueError("Provider huyu hana free-tier mode iliyothibitishwa na MAYG; tumia modeli zenye bei ya sifuri iliyo wazi.")
+ values[names["free_tier"]]="1" if free_tier else "0"
  path.parent.mkdir(parents=True,exist_ok=True)
  fd,temp_name=tempfile.mkstemp(prefix=".mayg-env-",dir=str(path.parent),text=True)
  try:
@@ -69,7 +74,7 @@ def save_provider(provider_id, api_key, base_url="", account_id="", env_path=".e
   except OSError: pass
  finally:
   if os.path.exists(temp_name): os.unlink(temp_name)
- os.environ.update({names["base_url"]:base_url,names["api_key"]:api_key})
+ os.environ.update({names["base_url"]:base_url,names["api_key"]:api_key,names["free_tier"]:"1" if free_tier else "0"})
  if spec["account_id_required"]: os.environ[names["account_id"]]=account_id
  return provider_summary(provider_id,{**values,names["api_key"]:api_key})
 
@@ -85,7 +90,8 @@ def configured_provider_credentials(env=None):
         account=str(env.get(names["account_id"],"")).strip()
         if base and key:
             configured.append({"id":provider_id,"label":spec["label"],"base_url":base,
-                "api_key":key,"account_id":account,"api_style":spec["api_style"]})
+                "api_key":key,"account_id":account,"api_style":spec["api_style"],
+                "free_tier_enabled":env.get(names["free_tier"],"0")=="1"})
     return configured
 
 
