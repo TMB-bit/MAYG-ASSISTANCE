@@ -1123,6 +1123,13 @@ class MAYGBot:
                         updates={prefix+"_BASE_URL":base,prefix+"_API_KEY":key,prefix+"_MODEL":""}
                     self._save_ai_env(updates)
                     result=json.dumps({"saved":True,"config":self._ai_config_snapshot()},ensure_ascii=False); ok=True
+                elif kind=="ai_provider_reveal":
+                    from .providers import env_names, provider_spec
+                    provider_id=str(p.get("provider","")).strip().lower()
+                    provider_spec(provider_id)
+                    secret=os.getenv(env_names(provider_id)["api_key"],"")
+                    if not secret: raise RuntimeError("Hakuna API key iliyohifadhiwa kwa provider huyu.")
+                    result=secret; ok=True
                 elif kind=="ai_provider_models_list":
                     selected_provider=str(p.get("provider","")).strip().lower()
                     result=json.dumps(self.ai.provider_catalog(selected_provider),ensure_ascii=False); ok=True
