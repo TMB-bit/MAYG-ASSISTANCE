@@ -110,3 +110,31 @@ def configured_openai_providers(env=None):
   if base and key:
    configured.append({"id":provider_id,"label":spec["label"],"base_url":base,"api_key":key})
  return configured
+
+
+def delete_provider(provider_id, env_path=".env"):
+ """Remove only one provider's credentials/settings; preserve all other .env lines."""
+ spec=provider_spec(provider_id)
+ names=env_names(provider_id)
+ target_keys=set(names.values())
+ path=Path(env_path)
+ if path.exists():
+  kept=[]
+  for raw in path.read_text(encoding="utf-8").splitlines():
+   stripped=raw.strip()
+   key=stripped.split("=",1)[0].strip() if "=" in stripped and not stripped.startswith("#") else ""
+   if key not in target_keys:
+    kept.append(raw)
+  fd,temp_name=tempfile.mkstemp(prefix=".mayg-env-",dir=str(path.parent),text=True)
+  try:
+   with os.fdopen(fd,"w",encoding="utf-8") as stream:
+    stream.write("\n".join(kept).rstrip()+"\n" if kept else "")
+    stream.flush(); os.fsync(stream.fileno())
+   os.chmod(temp_name,0o600); os.replace(temp_name,path)
+   try: os.chmod(path,0o600)
+   except OSError: pass
+  finally:
+   if os.path.exists(temp_name): os.unlink(temp_name)
+ for env_key in target_keys:
+  os.environ.pop(env_key,None)
+ return {"id":provider_id,"label":spec["label"],"deleted":True,"configured":False}
