@@ -256,6 +256,8 @@ def safe_ai_reply(text):
 
 class AIEngine:
     MODEL_CACHE_SECONDS = 6 * 60 * 60
+    LIVE_REPLY_TIMEOUT_SECONDS = 15
+    LIVE_REPLY_MAX_MODELS = 3
 
     def __init__(self,cfg,store):
         self.cfg=cfg; self.store=store
@@ -364,10 +366,11 @@ class AIEngine:
             return 0 if key==primary_id else (1 if key==feedback_id else 2)
         candidates.sort(key=priority)
         errors=[]
-        for item in candidates:
+        for item in candidates[:self.LIVE_REPLY_MAX_MODELS]:
             started=time.monotonic()
             try:
-                answer=self._chat(item["base"],item["key"],item["model"],msgs)
+                answer=self._chat(item["base"],item["key"],item["model"],msgs,
+                                  timeout=min(self.cfg.request_timeout,self.LIVE_REPLY_TIMEOUT_SECONDS))
                 if not safe_ai_reply(answer): raise RuntimeError("Jibu limezuiwa na ukaguzi wa usalama.")
                 latency=int((time.monotonic()-started)*1000)
                 self.store.log_ai(number,item["base"],item["model"],item["provider"],True,latency)
@@ -379,7 +382,9 @@ class AIEngine:
                 latency=int((time.monotonic()-started)*1000)
                 self.store.log_ai(number,item["base"],item["model"],item["provider"],False,latency,str(e))
                 errors.append(f"{item['model']}: {e}")
-        refreshed=self.discover_models(force=True)
+        # Live SMS replies stay bounded: do not perform another slow model-discovery
+        # round after the selected free candidates have already failed.
+        refreshed=[]
         known={(x["base"],x["model"]) for x in candidates}
         for item in refreshed:
             if (item["base"],item["model"]) in known: continue
@@ -849,7 +854,9 @@ class MAYGBot:
             self.store.save_conversation(n,session_started=start,last_activity=now,pending_due=None,pending_kind=None)
             self._send_ai(n,b); return
         kind="new" if new else (c["pending_kind"] or "active")
-        wait=120 if kind=="new" else 300
+        # Short debounce only: collect closely spaced SMS without making contacts
+        # wait minutes for the first automatic reply.
+        wait=8 if kind=="new" else 4
         self.store.save_conversation(n,mode="owner",session_started=start,last_activity=now,pending_due=now+wait,pending_kind=kind)
     def _process_sms(self,raw):
         m=parse_sms(raw)
@@ -1067,7 +1074,7 @@ class MAYGBot:
                 now=time.time()
                 # SMS provider can stall on some Android devices. Keep its
                 # failures isolated so Bridge commands still get processed.
-                if now-last_sms_poll>=max(10,self.cfg.poll_seconds):
+                if now-last_sms_poll>=max(3,self.cfg.poll_seconds):
                     last_sms_poll=now
                     try:
                         batch=self.phone.sms_page(0,min(self.cfg.sms_batch_size,40))
