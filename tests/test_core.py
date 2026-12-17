@@ -541,6 +541,45 @@ if __name__ == "__main__":
     unittest.main()
 
 
+    def test_live_reply_fails_over_across_distinct_providers(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from mayg.core import AIEngine
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(directory + "/mayg.sqlite3")
+            engine = AIEngine(SimpleNamespace(request_timeout=35), store)
+            candidates = [
+                {"base": "https://one.example/v1", "model": "one/main", "provider": "Provider One", "key": "k1"},
+                {"base": "https://one.example/v1", "model": "one/backup", "provider": "Provider One", "key": "k1"},
+                {"base": "https://two.example/v1", "model": "two/main", "provider": "Provider Two", "key": "k2"},
+                {"base": "https://three.example/v1", "model": "three/main", "provider": "Provider Three", "key": "k3"},
+            ]
+            store.set("active_free_model", "https://one.example/v1|one/main")
+            store.set("feedback_free_model", "https://two.example/v1|two/main")
+            engine.messages_for = lambda number, new_message=None: []
+            engine.discover_models = lambda: list(candidates)
+            attempts = []
+
+            def guarded_chat(base, key, model, messages, timeout=None):
+                attempts.append((base, model))
+                if len(attempts) < 3:
+                    raise RuntimeError("provider temporary failure")
+                return "Jibu limefaulu."
+
+            engine._guarded_chat = guarded_chat
+            with patch("random.shuffle", lambda items: None):
+                answer = engine.reply("+255712345678", "Habari")
+
+            self.assertEqual(answer, "Jibu limefaulu.")
+            self.assertEqual(
+                [base for base, _ in attempts],
+                ["https://one.example/v1", "https://two.example/v1", "https://three.example/v1"]
+            )
+            self.assertEqual(len({base for base, _ in attempts}), len(attempts))
+            store.close()
+
+
 class StrictAIUsageGuardTests(unittest.TestCase):
     def test_provider_daily_limit_blocks_thirty_first_call(self):
         with tempfile.TemporaryDirectory() as d:
