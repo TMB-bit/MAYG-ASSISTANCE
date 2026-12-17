@@ -850,3 +850,32 @@ class AIMultiModelFallbackTests(unittest.TestCase):
                 self.assertEqual(store.get("free_model_candidates_v4:" + scope), "{}")
             store.close()
 
+
+
+class ContactTopicMemoryTests(unittest.TestCase):
+    def test_repeated_topics_are_saved_per_contact_and_never_mixed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(directory + "/topics.sqlite3")
+            a = "+255712345678"
+            b = "+255713456789"
+            for i, body in enumerate(("Kesho tunaenda kazini", "Kazi imekuwa nyingi leo")):
+                store.add_message("a-in-" + str(i), a, "in", body, 100 + i, "contact")
+            for i, body in enumerate(("Umeona mechi ya jana", "Timu yetu imeshinda mechi")):
+                store.add_message("b-in-" + str(i), b, "in", body, 200 + i, "contact")
+            profile_a = store.contact_intelligence_profile(a)
+            profile_b = store.contact_intelligence_profile(b)
+            self.assertIn("kazi", profile_a["topics_summary"])
+            self.assertNotIn("michezo", profile_a["topics_summary"])
+            self.assertIn("michezo", profile_b["topics_summary"])
+            self.assertNotIn("kazi", profile_b["topics_summary"])
+            store.close()
+
+    def test_sensitive_messages_do_not_create_topic_memory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(directory + "/topics-sensitive.sqlite3")
+            number = "+255712345678"
+            store.add_message("secret-1", number, "in", "OTP 123456 kwa akaunti", 100, "contact", True)
+            store.add_message("secret-2", number, "in", "Nitumie password ya simu", 101, "contact", True)
+            profile = store.contact_intelligence_profile(number)
+            self.assertEqual(profile["topics_summary"], "")
+            store.close()
