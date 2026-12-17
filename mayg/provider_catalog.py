@@ -1,0 +1,128 @@
+"""Provider model catalogs; catalog availability never implies free eligibility."""
+from __future__ import annotations
+
+import json
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from .providers import PROVIDERS, configured_provider_credentials
+
+
+def _model_rows(provider_id: str, payload: object) -> list[dict]:
+    rows = []
+    if not isinstance(payload, dict):
+        return rows
+    if provider_id == "gemini":
+        source = payload.get("models", [])
+        for item in source:
+            if not isinstance(item, dict):
+                continue
+            methods = item.get("supportedGenerationMethods", [])
+            if "generateContent" not in methods:
+                continue
+            name = str(item.get("name", "")).strip()
+            if name.startswith("models/"):
+                name = name[7:]
+            if name:
+                rows.append({"model": name, "free_verified": False, "pricing": "unverified"})
+        return rows
+    if provider_id == "cloudflare":
+        source = payload.get("result", [])
+        for item in source:
+            if not isinstance(item, dict):
+                continue
+            task = str(item.get("task", "")).lower().replace("_", " ")
+            if task and "text generation" not in task and "text-generation" not in task:
+                continue
+            name = str(item.get("name") or item.get("id") or "").strip()
+            if name:
+                rows.append({"model": name, "free_verified": False, "pricing": "usage_based"})
+        return rows
+    if provider_id == "cohere":
+        source = payload.get("models", [])
+        for item in source:
+            if not isinstance(item, dict):
+                continue
+            endpoints = item.get("endpoints", [])
+            if endpoints and "chat" not in [str(x).lower() for x in endpoints]:
+                continue
+            name = str(item.get("name", "")).strip()
+            if name:
+                rows.append({"model": name, "free_verified": False, "pricing": "key_tier_dependent"})
+        return rows
+    source = payload.get("data", [])
+    if not isinstance(source, list):
+        return rows
+    for item in source:
+        if not isinstance(item, dict):
+            continue
+        model = str(item.get("id", "")).strip()
+        if not model:
+            continue
+        pricing = item.get("pricing")
+        free = isinstance(pricing, dict)
+        if free:
+            try:
+                free = float(pricing.get("prompt")) == 0.0 and float(pricing.get("completion")) == 0.0
+            except (TypeError, ValueError):
+                free = False
+        rows.append({"model": model, "free_verified": bool(free),
+                     "pricing": "explicit_zero" if free else "unverified"})
+    return rows
+
+
+def discover_provider_catalog(provider_id: str, timeout: int = 20) -> dict:
+    """Read one provider's text model catalog and mark only explicit $0/$0 models free."""
+    provider_id = str(provider_id or "").strip().lower()
+    spec = PROVIDERS.get(provider_id)
+    if not spec:
+        raise ValueError("Provider haipo kwenye orodha ya MAYG.")
+    configured = next((x for x in configured_provider_credentials() if x["id"] == provider_id), None)
+    if not configured:
+        raise RuntimeError("Weka API key ya provider hii kwanza.")
+    base = configured["base_url"].rstrip("/")
+    key = configured["api_key"]
+    account_id = configured["account_id"]
+    headers = {"Accept": "application/json"}
+    params = {}
+    if provider_id == "gemini":
+        url = base + "/models"
+        headers["x-goog-api-key"] = key
+    elif provider_id == "cloudflare":
+        if not account_id:
+            raise RuntimeError("Cloudflare Account ID haijawekwa.")
+        url = base + "/accounts/" + urllib.parse.quote(account_id, safe="") + "/ai/models/search"
+        params = {"task": "Text Generation", "per_page": "100", "hide_experimental": "true"}
+        headers["Authorization"] = "Bearer " + key
+    elif provider_id == "cohere":
+        root = base[:-3] if base.endswith("/v2") else base
+        url = root + "/v1/models"
+        params = {"endpoint": "chat", "page_size": "100"}
+        headers["Authorization"] = "Bearer " + key
+    else:
+        url = base + "/models"
+        headers["Authorization"] = "Bearer " + key
+    if params:
+        url += "?" + urllib.parse.urlencode(params)
+    request = urllib.request.Request(url, headers=headers, method="GET")
+    try:
+        with urllib.request.urlopen(request, timeout=max(5, min(int(timeout), 60))) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError("Provider amekataa ombi la modeli (HTTP " + str(exc.code) + ").") from exc
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+        raise RuntimeError("Orodha ya modeli haipatikani kwa sasa.") from exc
+    models = _model_rows(provider_id, payload)
+    # Some APIs return duplicate aliases or non-text catalog entries.
+    unique = {x["model"]: x for x in models}
+    result = sorted(unique.values(), key=lambda x: x["model"].lower())
+    return {
+        "provider": provider_id,
+        "label": spec["label"],
+        "models": result,
+        "available": len(result),
+        "free_verified": sum(1 for x in result if x["free_verified"]),
+        "blocked_unverified": sum(1 for x in result if not x["free_verified"]),
+        "policy": "MAYG itatumia modeli tu yenye bei ya input na output iliyo wazi kuwa sifuri."
+    }
