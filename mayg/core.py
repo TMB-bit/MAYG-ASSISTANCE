@@ -176,7 +176,7 @@ class Store:
             (base,model,int(bool(ok)),int(not ok),int(latency_ms),time.time() if ok else None,str(error)[:180]))
         self.db.execute("DELETE FROM ai_logs WHERE created_at<?",(time.time()-90*86400,))
         self.db.commit()
-    def reserve_ai_call(self,provider,now=None):
+    def reserve_ai_call(self,provider,now=None,max_daily=30):
         """Conservative local usage guard. Failed calls count because the provider may bill them."""
         now=float(now if now is not None else time.time())
         provider=str(provider or "unknown")[:240]
@@ -189,7 +189,7 @@ class Store:
         daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE created_at>=?",(day_start,)).fetchone()["n"])
         provider_daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE provider=? AND created_at>=?",(provider,day_start)).fetchone()["n"])
         if minute>=4: raise RuntimeError("Kikomo cha ulinzi: maombi 4 kwa dakika yamefikiwa.")
-        if provider_daily>=30: raise RuntimeError("Kikomo cha ulinzi: provider amefikia maombi 30 kwa siku.")
+        if provider_daily>=max(1,int(max_daily)): raise RuntimeError(f"Kikomo cha ulinzi: provider amefikia maombi {max_daily} kwa siku.")
         if daily>=60: raise RuntimeError("Kikomo cha ulinzi: MAYG imefikia maombi 60 ya AI kwa siku.")
         self.db.execute("INSERT INTO ai_usage(provider,created_at) VALUES(?,?)",(provider,now))
         self.db.commit()
@@ -305,7 +305,8 @@ class AIEngine:
         profile=next((item for item in configured_provider_credentials() if item["id"]==provider_id),None)
         if not profile:
             raise RuntimeError("Weka API key ya provider hii kwanza.")
-        self.store.reserve_ai_call(profile["base_url"])
+        limit={"groq":20,"gemini":10,"cohere":10,"cloudflare":3}.get(provider_id,30) if profile.get("free_tier_enabled") else 30
+        self.store.reserve_ai_call(profile["base_url"],max_daily=limit)
         return discover_provider_catalog(provider_id,timeout=self.cfg.request_timeout)
 
     def discover_models(self, force=False, provider_id=None):
@@ -341,12 +342,12 @@ class AIEngine:
         candidates=[]
         if provider_id:
             # Provider-scoped searches never fall through to legacy primary/backup credentials.
-            openai_profiles=[item for item in profiles if item["api_style"]=="openai"]
-            native_profiles=[item for item in profiles if item["api_style"]!="openai"]
+            openai_profiles=[item for item in profiles if item["api_style"]=="openai" and not (item["id"]=="groq" and item.get("free_tier_enabled"))]
+            native_profiles=[item for item in profiles if item["api_style"]!="openai" or (item["id"]=="groq" and item.get("free_tier_enabled"))]
             legacy_sources=[]
         else:
-            openai_profiles=[item for item in profiles if item["api_style"]=="openai"]
-            native_profiles=[item for item in profiles if item["api_style"]!="openai"]
+            openai_profiles=[item for item in profiles if item["api_style"]=="openai" and not (item["id"]=="groq" and item.get("free_tier_enabled"))]
+            native_profiles=[item for item in profiles if item["api_style"]!="openai" or (item["id"]=="groq" and item.get("free_tier_enabled"))]
             legacy_sources=[(self.cfg.ai_primary_url,self.cfg.ai_primary_key,"primary"),
                             (self.cfg.ai_backup_url,self.cfg.ai_backup_key,"backup")]
 
@@ -359,7 +360,9 @@ class AIEngine:
             seen_bases.add(base)
             try:
                 # Both discovery and generation are counted against the local guard.
-                self.store.reserve_ai_call(base)
+                profile=next((x for x in openai_profiles if x["base_url"]==base),None)
+                limit={"groq":20}.get(profile["id"],30) if profile and profile.get("free_tier_enabled") else 30
+                self.store.reserve_ai_call(base,max_daily=limit)
                 discovered=discover_free_models(base,key,self.cfg.request_timeout)
             except RuntimeError:
                 continue
@@ -374,7 +377,8 @@ class AIEngine:
                 continue
             seen_bases.add(base)
             try:
-                self.store.reserve_ai_call(base)
+                limit={"groq":20,"gemini":10,"cohere":10,"cloudflare":3}.get(profile["id"],30) if profile.get("free_tier_enabled") else 30
+                self.store.reserve_ai_call(base,max_daily=limit)
                 catalog=discover_provider_catalog(profile["id"],timeout=self.cfg.request_timeout)
             except (RuntimeError,ValueError):
                 continue
@@ -538,7 +542,9 @@ class AIEngine:
         return msgs
 
     def _guarded_chat(self,base,key,model,messages,timeout=None):
-        self.store.reserve_ai_call(base)
+        profile=self._provider_profile(base)
+        limit={"groq":20,"gemini":10,"cohere":10,"cloudflare":3}.get(profile["id"],30) if profile and profile.get("free_tier_enabled") else 30
+        self.store.reserve_ai_call(base,max_daily=limit)
         try:
             return self._chat(base,key,model,messages,timeout=timeout)
         except RuntimeError as exc:
@@ -1193,7 +1199,8 @@ class MAYGBot:
                     from .providers import save_provider
                     provider_id=str(p.get("provider","")).strip().lower()
                     summary=save_provider(provider_id,str(p.get("api_key","")),
-                        str(p.get("base_url","")),str(p.get("account_id","")),env_path=".env")
+                        str(p.get("base_url","")),str(p.get("account_id","")),
+                        free_tier=bool(p.get("free_tier",False)),env_path=".env")
                     self.store.set("free_model_candidates_v2","{}")
                     self.store.set("free_model_candidates_v3","{}")
                     self.store.set("active_free_model","")
