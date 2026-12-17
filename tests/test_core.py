@@ -686,3 +686,61 @@ class StrictAIUsageGuardTests(unittest.TestCase):
                                       max_per_minute=200,usage_class="discovery")
             store.close()
 
+
+
+class PlaygroundUsageIsolationTests(unittest.TestCase):
+    def test_playground_budget_is_separate_from_sms_chat_budget(self):
+        with tempfile.TemporaryDirectory() as d:
+            store=Store(d+"/usage.sqlite3")
+            now=1_800_000_000
+            for i in range(60):
+                store.reserve_ai_call("https://provider.example",now=now+i*61)
+            # Playground remains usable after the SMS/chat budget is exhausted.
+            store.reserve_ai_call("https://provider.example",now=now+60*61,
+                                  max_per_minute=4,usage_class="playground")
+            store.close()
+
+    def test_playground_has_its_own_daily_limit(self):
+        with tempfile.TemporaryDirectory() as d:
+            store=Store(d+"/usage.sqlite3")
+            now=1_800_000_000
+            for i in range(30):
+                store.reserve_ai_call("https://provider.example",now=now+i*61,
+                                      max_per_minute=4,usage_class="playground")
+            with self.assertRaisesRegex(RuntimeError,"30 ya Playground kwa siku"):
+                store.reserve_ai_call("https://provider.example",now=now+30*61,
+                                      max_per_minute=4,usage_class="playground")
+            # Playground exhaustion must not block normal SMS/chat usage.
+            store.reserve_ai_call("https://provider.example",now=now+31*61)
+            store.close()
+
+    def test_playground_provider_limit_does_not_consume_chat_provider_limit(self):
+        with tempfile.TemporaryDirectory() as d:
+            store=Store(d+"/usage.sqlite3")
+            now=1_800_000_000
+            for i in range(10):
+                store.reserve_ai_call("https://provider.example",now=now+i*61,
+                                      max_daily=10,usage_class="playground")
+            store.reserve_ai_call("https://provider.example",now=now+10*61,
+                                  max_daily=10,usage_class="chat")
+            store.close()
+
+    def test_playground_prompt_marks_requests_as_playground_usage(self):
+        from types import SimpleNamespace
+        from mayg.core import AIEngine
+        with tempfile.TemporaryDirectory() as d:
+            store=Store(d+"/usage.sqlite3")
+            engine=AIEngine(SimpleNamespace(request_timeout=10),store)
+            engine.discover_models=lambda: [
+                {"base":"https://provider.example/v1","key":"test-key",
+                 "model":"free/test","provider":"Test Provider"}
+            ]
+            calls=[]
+            def guarded(*args,**kwargs):
+                calls.append(kwargs.get("usage_class","chat"))
+                return "Nipo salama."
+            engine._guarded_chat=guarded
+            result=engine.test_prompt("Oya vipi")
+            self.assertEqual(result["answer"],"Nipo salama.")
+            self.assertEqual(calls,["playground"])
+            store.close()
