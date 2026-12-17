@@ -114,6 +114,18 @@ Siri haziwekwi kwenye SMS. Simamisha MAYG kabla ya kubadili mipangilio:
 
 Msaidizi anaweza kufanya majaribio, kusawazisha SMS, kusimamia mazungumzo na kutengeneza token za dashboard. Hawezi kubadili ENV, API keys, siri au mmiliki mkuu. `.usalama zuia` huzuia namba kufikishwa kwa AI lakini huhifadhi rekodi ya SMS kwa ukaguzi.
 
+## AI Provider Manager (Admin)
+
+Baada ya kuunganisha MAYG na Bridge, ingia kwenye [PWA Dashboard](https://mayg-sms-bridge.pages.dev) kwa token yenye role ya Admin, kisha fungua **AI Assistant**.
+
+Usanidi wa provider una hatua tatu:
+1. **Weka provider:** chagua OpenRouter, Groq, Google Gemini, Cloudflare Workers AI, SambaNova au Cohere; weka API key. Cloudflare inahitaji pia Account ID.
+2. **Gundua modeli:** MAYG huuliza katalogi ya provider uliyochagua pekee na kuonyesha modeli pamoja na hali ya uthibitisho wa bei.
+3. **Jaribu na chagua:** andika prompt, jaribu modeli zilizothibitishwa, kisha weka modeli iliyofaulu kuwa modeli kuu. Modeli nyingine zilizothibitishwa hubaki kama fallback ya kiotomatiki.
+
+MAYG inaruhusu majaribio na matumizi ya AI kwa modeli tu ambazo metadata yake inaonyesha wazi kuwa gharama ya input na output ni sifuri. Modeli ambazo hazionyeshi bei hizo huonekana kama **hazijathibitishwa** na haziwezi kuchaguliwa. Free trial, credits au mgao wa kila siku si uthibitisho wa bei ya modeli kuwa $0/$0.
+
+API keys huingizwa kupitia Admin Dashboard na kuhifadhiwa kwenye faili .env ya Termux. Payload ya API key husimbwa kwa AES-GCM ndani ya foleni ya D1 na kufunguliwa tu na kifaa kilichoidhinishwa kinapoichukua. Key inayoonyeshwa kwa Admin ni ya muda mfupi na sehemu yake hujisafisha baada ya sekunde 20. Usishiriki API keys au Worker secrets.
 ## PWA Dashboard
 
 Fungua: https://mayg-sms-bridge.pages.dev
