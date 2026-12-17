@@ -66,7 +66,7 @@ class ConfiguredProviderDiscoveryTests(unittest.TestCase):
             def discover(base, key, timeout):
                 queried.append((base, key))
                 return ["groq/free"] if "groq.com" in base else ["not-allowed/free"]
-            with patch("mayg.providers.configured_openai_providers", return_value=providers), \\
+            with patch("mayg.providers.configured_openai_providers", return_value=providers), \
                  patch("mayg.ai_manager.discover_free_models", side_effect=discover):
                 candidates = engine.discover_models(force=True, provider_id="groq")
             self.assertEqual(queried, [("https://api.groq.com/openai/v1", "groq-secret")])
