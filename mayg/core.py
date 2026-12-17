@@ -188,11 +188,12 @@ class Store:
         usage_class = "discovery" if usage_class == "discovery" else "chat"
         usage_provider = usage_class + ":" + provider
         minute=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE provider LIKE ? AND created_at>=?",(usage_class + ":%",now-60)).fetchone()["n"])
-        daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE created_at>=?",(day_start,)).fetchone()["n"])
+        daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE provider LIKE ? AND created_at>=?",(usage_class + ":%",day_start)).fetchone()["n"])
         provider_daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE provider IN (?,?,?) AND created_at>=?",("chat:"+provider,"discovery:"+provider,provider,day_start)).fetchone()["n"])
         if minute>=max(1,int(max_per_minute)): raise RuntimeError(f"Kikomo cha ulinzi: maombi {max_per_minute} kwa dakika yamefikiwa.")
         if provider_daily>=max(1,int(max_daily)): raise RuntimeError(f"Kikomo cha ulinzi: provider amefikia maombi {max_daily} kwa siku.")
-        if daily>=60: raise RuntimeError("Kikomo cha ulinzi: MAYG imefikia maombi 60 ya AI kwa siku.")
+        daily_limit=120 if usage_class=="discovery" else 60
+        if daily>=daily_limit: raise RuntimeError(f"Kikomo cha ulinzi: MAYG imefikia maombi {daily_limit} ya {usage_class} kwa siku.")
         self.db.execute("INSERT INTO ai_usage(provider,created_at) VALUES(?,?)",(usage_provider,now))
         self.db.commit()
 
@@ -380,7 +381,7 @@ class AIEngine:
             seen_bases.add(base)
             try:
                 limit={"groq":20,"gemini":10,"cohere":10,"cloudflare":3}.get(profile["id"],30) if profile.get("free_tier_enabled") else 30
-                self.store.reserve_ai_call(base,max_daily=limit,max_per_minute=12)
+                self.store.reserve_ai_call(base,max_daily=limit,max_per_minute=12,usage_class="discovery")
                 catalog=discover_provider_catalog(profile["id"],timeout=self.cfg.request_timeout)
             except (RuntimeError,ValueError):
                 continue
