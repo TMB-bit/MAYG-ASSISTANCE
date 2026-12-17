@@ -308,7 +308,14 @@ class AIEngine:
         for base,key,label in ((self.cfg.ai_primary_url,self.cfg.ai_primary_key,"primary"),
                                (self.cfg.ai_backup_url,self.cfg.ai_backup_key,"backup")):
             if not(base and key): continue
-            for model in discover_free_models(base,key,self.cfg.request_timeout):
+            try:
+                # Count forced /models discovery too, so repeated dashboard tests
+                # cannot bypass the strict provider request guard.
+                self.store.reserve_ai_call(base)
+                discovered=discover_free_models(base,key,self.cfg.request_timeout)
+            except RuntimeError:
+                continue
+            for model in discovered:
                 candidates.append({"base":base,"model":model,"provider":label,"key":key})
         unique={(x["base"],x["model"]):x for x in candidates}
         candidates=list(unique.values())
