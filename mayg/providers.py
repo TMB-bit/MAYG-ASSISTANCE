@@ -41,7 +41,7 @@ def provider_summary(provider_id, env=None):
 def list_providers(env=None):
  return [provider_summary(key,env) for key in PROVIDERS]
 
-def save_provider(provider_id, api_key, base_url="", account_id="", free_tier=False, env_path=".env"):
+def save_provider(provider_id, api_key, base_url="", account_id="", env_path=".env", free_tier=False):
  spec=provider_spec(provider_id); names=env_names(provider_id)
  api_key=str(api_key or "").strip(); base_url=str(base_url or spec["base_url"]).strip().rstrip("/")
  account_id=str(account_id or "").strip()
