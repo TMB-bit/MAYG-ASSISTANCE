@@ -173,6 +173,17 @@ class CoreTests(unittest.TestCase):
         from mayg.ai_manager import parse_free_models
         self.assertEqual(parse_free_models({"data": [{"id": "maybe-free"}]}), [])
 
+    def test_free_model_parser_excludes_audio_only_models(self):
+        from mayg.ai_manager import parse_free_models
+        payload = {"data": [
+            {"id": "google/lyria-3-pro-preview", "pricing": {"prompt": "0", "completion": "0"}},
+            {"id": "text-model", "pricing": {"prompt": "0", "completion": "0"},
+             "architecture": {"output_modalities": ["text"]}},
+            {"id": "audio-only", "pricing": {"prompt": "0", "completion": "0"},
+             "architecture": {"output_modalities": ["audio"]}},
+        ]}
+        self.assertEqual(parse_free_models(payload), ["text-model"])
+
     def test_ai_ready_requires_api_credentials_but_not_fixed_model_id(self):
         from mayg.core import Config
         cfg = Config(
