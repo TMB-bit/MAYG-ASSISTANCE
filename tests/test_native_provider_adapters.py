@@ -139,6 +139,13 @@ class NativeProviderAdapterTests(unittest.TestCase):
         self.assertEqual(free, ["free-flash"])
         self.assertEqual(len(rows), 2)
 
+    def test_groq_free_tier_catalog_is_opt_in(self):
+        payload = {"data": [{"id": "llama-3.3-70b-versatile"}, {"id": "whisper-large-v3"}]}
+        from mayg.provider_catalog import _model_rows
+        self.assertEqual([x["model"] for x in _model_rows("groq", payload)], [])
+        rows = _model_rows("groq", payload, free_tier_enabled=True)
+        self.assertEqual([x["model"] for x in rows if x["free_verified"]], ["llama-3.3-70b-versatile"])
+
     def test_native_provider_discovery_only_admits_verified_free_candidates(self):
         profile = self._profile(
             "gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini"
