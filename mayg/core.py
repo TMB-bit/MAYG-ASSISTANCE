@@ -364,7 +364,7 @@ class AIEngine:
                 # Both discovery and generation are counted against the local guard.
                 profile=next((x for x in openai_profiles if x["base_url"]==base),None)
                 limit={"groq":20}.get(profile["id"],30) if profile and profile.get("free_tier_enabled") else 30
-                self.store.reserve_ai_call(base,max_daily=limit,max_per_minute=12)
+                self.store.reserve_ai_call(base,max_daily=limit,max_per_minute=12,usage_class="discovery")
                 discovered=discover_free_models(base,key,self.cfg.request_timeout)
             except RuntimeError:
                 continue
