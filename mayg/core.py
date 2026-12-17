@@ -300,8 +300,8 @@ def safe_ai_reply(text):
 
 class AIEngine:
     MODEL_CACHE_SECONDS = 6 * 60 * 60
-    LIVE_REPLY_TIMEOUT_SECONDS = 15
-    LIVE_REPLY_MAX_MODELS = 2
+    LIVE_REPLY_TIMEOUT_SECONDS = 8
+    LIVE_REPLY_MAX_MODELS = 6
 
     def __init__(self,cfg,store):
         self.cfg=cfg; self.store=store
@@ -577,8 +577,20 @@ class AIEngine:
             key=item["base"]+"|"+item["model"]
             return 0 if key==primary_id else (1 if key==feedback_id else 2)
         candidates.sort(key=priority)
+        # Keep failover bounded but spread attempts across provider endpoints.
+        # This prevents two models from the same provider consuming the whole retry budget.
+        selected=[]
+        seen_bases=set()
+        for item in candidates:
+            base=str(item.get("base") or "").rstrip("/")
+            if not base or base in seen_bases:
+                continue
+            seen_bases.add(base)
+            selected.append(item)
+            if len(selected)>=self.LIVE_REPLY_MAX_MODELS:
+                break
         errors=[]
-        for item in candidates[:self.LIVE_REPLY_MAX_MODELS]:
+        for item in selected:
             started=time.monotonic()
             try:
                 answer=self._guarded_chat(item["base"],item["key"],item["model"],msgs,
