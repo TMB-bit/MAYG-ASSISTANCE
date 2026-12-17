@@ -146,6 +146,17 @@ class NativeProviderAdapterTests(unittest.TestCase):
         rows = _model_rows("groq", payload, free_tier_enabled=True)
         self.assertEqual([x["model"] for x in rows if x["free_verified"]], ["llama-3.3-70b-versatile"])
 
+    def test_groq_free_tier_discovery_uses_provider_catalog_only_after_opt_in(self):
+        profile = self._profile("groq", "https://api.groq.com/openai/v1", "openai")
+        profile["free_tier_enabled"] = True
+        catalog = {"models": [{"model": "llama-3.3-70b-versatile", "free_verified": True}]}
+        with patch("mayg.providers.configured_provider_credentials", return_value=[profile]), \
+             patch("mayg.provider_catalog.discover_provider_catalog", return_value=catalog), \
+             patch("mayg.ai_manager.discover_free_models") as strict_discovery:
+            candidates = self.engine.discover_models(force=True, provider_id="groq")
+        self.assertEqual([x["model"] for x in candidates], ["llama-3.3-70b-versatile"])
+        strict_discovery.assert_not_called()
+
     def test_native_provider_discovery_only_admits_verified_free_candidates(self):
         profile = self._profile(
             "gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini"
