@@ -25,6 +25,30 @@ class ConfiguredProviderDiscoveryTests(unittest.TestCase):
         self.assertNotIn("cloudflare", ids)
         self.assertNotIn("cohere", ids)
 
+    def test_discovery_can_be_scoped_to_one_provider(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(directory + "/mayg.sqlite3")
+            cfg = SimpleNamespace(
+                ai_primary_url="", ai_primary_key="", ai_backup_url="", ai_backup_key="",
+                request_timeout=10,
+            )
+            engine = AIEngine(cfg, store)
+            providers = [
+                {"id": "openrouter", "label": "OpenRouter",
+                 "base_url": "https://openrouter.ai/api/v1", "api_key": "or-secret"},
+                {"id": "groq", "label": "Groq",
+                 "base_url": "https://api.groq.com/openai/v1", "api_key": "groq-secret"},
+            ]
+            def discover(base, key, timeout):
+                return ["verified/free-model"]
+            with patch("mayg.providers.configured_openai_providers", return_value=providers), \\
+                 patch("mayg.ai_manager.discover_free_models", side_effect=discover):
+                candidates = engine.discover_models(force=True, provider_id="groq")
+            self.assertEqual(len(candidates), 1)
+            self.assertEqual(candidates[0]["provider"], "Groq")
+            self.assertEqual(candidates[0]["base"], "https://api.groq.com/openai/v1")
+            store.close()
+
     def test_ai_engine_queries_configured_compatible_providers(self):
         with tempfile.TemporaryDirectory() as directory:
             store = Store(directory + "/mayg.sqlite3")
