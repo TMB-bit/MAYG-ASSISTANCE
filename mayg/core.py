@@ -210,10 +210,10 @@ class Store:
         else:
             provider_daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE provider IN (?,?,?) AND created_at>=?",("chat:"+provider,"discovery:"+provider,provider,day_start)).fetchone()["n"])
         if minute>=max(1,int(max_per_minute)): raise RuntimeError(f"Kikomo cha ulinzi: maombi {max_per_minute} kwa dakika yamefikiwa.")
-        if provider_daily>=max(1,int(max_daily)): raise RuntimeError(f"Kikomo cha ulinzi: provider amefikia maombi {max_daily} kwa siku.")
         daily_limit={"discovery":120,"playground":30,"chat":60}[usage_class]
         daily_label={"discovery":"discovery","playground":"Playground","chat":"AI"}[usage_class]
         if daily>=daily_limit: raise RuntimeError(f"Kikomo cha ulinzi: MAYG imefikia maombi {daily_limit} ya {daily_label} kwa siku.")
+        if provider_daily>=max(1,int(max_daily)): raise RuntimeError(f"Kikomo cha ulinzi: provider amefikia maombi {max_daily} kwa siku.")
         self.db.execute("INSERT INTO ai_usage(provider,created_at) VALUES(?,?)",(usage_provider,now))
         self.db.commit()
 
