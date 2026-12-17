@@ -19,7 +19,7 @@ def _has_explicit_zero_prices(item: dict) -> bool:
         return False
 
 
-def _model_rows(provider_id: str, payload: object) -> list[dict]:
+def _model_rows(provider_id: str, payload: object, free_tier_enabled: bool = False) -> list[dict]:
     rows = []
     if not isinstance(payload, dict):
         return rows
@@ -35,9 +35,9 @@ def _model_rows(provider_id: str, payload: object) -> list[dict]:
             if name.startswith("models/"):
                 name = name[7:]
             if name:
-                free = _has_explicit_zero_prices(item)
+                free = _has_explicit_zero_prices(item) or bool(free_tier_enabled)
                 rows.append({"model": name, "free_verified": free,
-                             "pricing": "explicit_zero" if free else "unverified"})
+                             "pricing": "explicit_zero" if _has_explicit_zero_prices(item) else ("provider_free_tier" if free else "unverified")})
         return rows
     if provider_id == "cloudflare":
         source = payload.get("result", [])
@@ -48,8 +48,11 @@ def _model_rows(provider_id: str, payload: object) -> list[dict]:
             if task and "text generation" not in task and "text-generation" not in task:
                 continue
             name = str(item.get("name") or item.get("id") or "").strip()
-            if name:
-                rows.append({"model": name, "free_verified": False, "pricing": "usage_based"})
+            paid_only = {"@cf/moonshotai/kimi-k2.6","@cf/moonshotai/kimi-k2.7-code","@cf/zai-org/glm-5.2","@cf/zai-org/glm-5.3","@cf/zai-org/glm-5.3-flash","@cf/deepseek-ai/deepseek-v4-flash-0731","@cf/deepseek-ai/deepseek-v4.1-flash-1017","@cf/deepseek-ai/deepseek-v4-pro-0813","@cf/thinkingmachines/inkling-2-small"}
+            if name and name not in paid_only:
+                free = bool(free_tier_enabled)
+                rows.append({"model": name, "free_verified": free,
+                             "pricing": "provider_free_tier" if free else "usage_based"})
         return rows
     if provider_id == "cohere":
         source = payload.get("models", [])
@@ -61,9 +64,9 @@ def _model_rows(provider_id: str, payload: object) -> list[dict]:
                 continue
             name = str(item.get("name", "")).strip()
             if name:
-                free = _has_explicit_zero_prices(item)
+                free = _has_explicit_zero_prices(item) or bool(free_tier_enabled)
                 rows.append({"model": name, "free_verified": free,
-                             "pricing": "explicit_zero" if free else "key_tier_dependent"})
+                             "pricing": "explicit_zero" if _has_explicit_zero_prices(item) else ("provider_free_tier" if free else "trial_key_required")})
         return rows
     from .ai_manager import parse_free_models
     verified_free = set(parse_free_models(payload))
@@ -76,9 +79,12 @@ def _model_rows(provider_id: str, payload: object) -> list[dict]:
         model = str(item.get("id", "")).strip()
         if not model:
             continue
-        free = model in verified_free
+        free = model in verified_free or (provider_id == "groq" and free_tier_enabled)
+        lowered = model.lower()
+        if any(x in lowered for x in ("whisper","speech","audio","tts","orpheus")):
+            continue
         rows.append({"model": model, "free_verified": bool(free),
-                     "pricing": "explicit_zero" if free else "unverified"})
+                     "pricing": "explicit_zero" if model in verified_free else ("provider_free_tier" if free else "unverified")})
     return rows
 
 
@@ -123,7 +129,10 @@ def discover_provider_catalog(provider_id: str, timeout: int = 20) -> dict:
         raise RuntimeError("Provider amekataa ombi la modeli (HTTP " + str(exc.code) + ").") from exc
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
         raise RuntimeError("Orodha ya modeli haipatikani kwa sasa.") from exc
-    models = _model_rows(provider_id, payload)
+    free_tier_enabled=bool(configured.get("free_tier_enabled"))
+    if free_tier_enabled and not spec.get("free_tier_supported"):
+        raise RuntimeError("Free-tier mode hairuhusiwi kwa provider huyu.")
+    models = _model_rows(provider_id, payload, free_tier_enabled=free_tier_enabled)
     # Some APIs return duplicate aliases or non-text catalog entries.
     unique = {x["model"]: x for x in models}
     result = sorted(unique.values(), key=lambda x: x["model"].lower())
@@ -134,5 +143,5 @@ def discover_provider_catalog(provider_id: str, timeout: int = 20) -> dict:
         "available": len(result),
         "free_verified": sum(1 for x in result if x["free_verified"]),
         "blocked_unverified": sum(1 for x in result if not x["free_verified"]),
-        "policy": "MAYG itatumia modeli tu yenye bei ya input na output iliyo wazi kuwa sifuri."
+        "policy": ("MAYG inatumia modeli za free tier kwa idhini ya Admin; hakikisha key/account iko kwenye mpango wa bure usio na billing." if free_tier_enabled else "MAYG itatumia modeli zenye bei ya input na output iliyo wazi kuwa sifuri.")
     }
