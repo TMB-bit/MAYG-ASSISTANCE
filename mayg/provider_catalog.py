@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -144,4 +145,64 @@ def discover_provider_catalog(provider_id: str, timeout: int = 20) -> dict:
         "free_verified": sum(1 for x in result if x["free_verified"]),
         "blocked_unverified": sum(1 for x in result if not x["free_verified"]),
         "policy": ("MAYG inatumia modeli za free tier kwa idhini ya Admin; hakikisha key/account iko kwenye mpango wa bure usio na billing." if free_tier_enabled else "MAYG itatumia modeli zenye bei ya input na output iliyo wazi kuwa sifuri.")
+    }
+
+
+
+def validate_provider_credentials(provider_id: str, api_key: str = "", base_url: str = "",
+                                  account_id: str = "", free_tier_enabled: bool = False,
+                                  timeout: int = 20) -> dict:
+    """Validate credentials with the provider's read-only model catalog endpoint.
+
+    Existing saved credentials may be reused when the Admin leaves the key blank.
+    Temporary environment overrides are restored even when the provider rejects the key.
+    """
+    from .providers import env_names, provider_spec
+
+    provider_id = str(provider_id or "").strip().lower()
+    spec = provider_spec(provider_id)
+    if free_tier_enabled and not spec.get("free_tier_supported"):
+        raise ValueError("Free-tier mode hairuhusiwi kwa provider huyu.")
+
+    names = env_names(provider_id)
+    configured = next((x for x in configured_provider_credentials()
+                       if x["id"] == provider_id), {})
+    key = str(api_key or configured.get("api_key") or "").strip()
+    base = str(base_url or configured.get("base_url") or spec["base_url"]).strip().rstrip("/")
+    account = str(account_id or configured.get("account_id") or "").strip()
+    if not key:
+        raise RuntimeError("Weka API key ya provider hii kwanza.")
+    if len(key) > 1000 or "\n" in key or "\r" in key:
+        raise ValueError("API key si sahihi.")
+    parsed = urllib.parse.urlparse(base)
+    if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
+        raise ValueError("API URL lazima iwe HTTPS halali.")
+    if spec["account_id_required"] and not account:
+        raise ValueError("Cloudflare Account ID inahitajika.")
+
+    staged = {
+        names["base_url"]: base,
+        names["api_key"]: key,
+        names["free_tier"]: "1" if free_tier_enabled else "0",
+    }
+    if spec["account_id_required"]:
+        staged[names["account_id"]] = account
+    previous = {name: os.environ.get(name) for name in staged}
+    try:
+        os.environ.update(staged)
+        catalog = discover_provider_catalog(provider_id, timeout=timeout)
+    finally:
+        for name, value in previous.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+
+    return {
+        "valid": True,
+        "provider": provider_id,
+        "label": spec["label"],
+        "available": int(catalog.get("available", 0)),
+        "free_verified": int(catalog.get("free_verified", 0)),
+        "blocked_unverified": int(catalog.get("blocked_unverified", 0)),
     }
