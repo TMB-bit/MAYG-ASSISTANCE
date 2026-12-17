@@ -1,6 +1,6 @@
 from __future__ import annotations
 import hashlib, json, os, re, secrets, shlex, sqlite3, subprocess, time, urllib.error, urllib.request, uuid
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -310,76 +310,183 @@ class AIEngine:
 
     def discover_models(self, force=False, provider_id=None):
         from .ai_manager import discover_free_models
-        from .providers import configured_openai_providers, provider_spec
+        from .provider_catalog import discover_provider_catalog
+        from .providers import configured_provider_credentials, provider_spec
+
         cache_key="free_model_candidates_v3"
         provider_id=str(provider_id or "").strip().lower() or None
+        profiles=configured_provider_credentials()
         if provider_id:
             spec=provider_spec(provider_id)
-            if spec["api_style"]!="openai":
-                return []
-        configured=configured_openai_providers()
-        if provider_id:
-            configured=[item for item in configured if item["id"]==provider_id]
+            profiles=[item for item in profiles if item["id"]==provider_id]
+            selected_style=spec["api_style"]
+        else:
+            selected_style=None
+
         try:
             saved=json.loads(self.store.get(cache_key,"{}"))
             if not force and time.time()-float(saved.get("checked_at",0)) < self.MODEL_CACHE_SECONDS:
                 cached=saved.get("models",[])
                 credentials={self.cfg.ai_primary_url:self.cfg.ai_primary_key,
                              self.cfg.ai_backup_url:self.cfg.ai_backup_key}
-                credentials.update({item["base_url"]:item["api_key"] for item in configured})
-                allowed_bases = {item["base_url"] for item in configured} if provider_id else None
+                credentials.update({item["base_url"]:item["api_key"] for item in profiles})
+                allowed_bases={item["base_url"] for item in profiles} if provider_id else None
                 return [dict(item,key=credentials.get(item.get("base"),""))
                         for item in cached
                         if credentials.get(item.get("base"))
                         and (allowed_bases is None or item.get("base") in allowed_bases)]
         except (ValueError,TypeError,AttributeError):
             pass
+
         candidates=[]
         if provider_id:
-            # A provider-scoped dashboard search must never fall through to
-            # the global primary/backup credentials.
-            sources=[(item["base_url"],item["api_key"],item["label"]) for item in configured]
+            # Provider-scoped searches never fall through to legacy primary/backup credentials.
+            openai_profiles=[item for item in profiles if item["api_style"]=="openai"]
+            native_profiles=[item for item in profiles if item["api_style"]!="openai"]
+            legacy_sources=[]
         else:
-            sources=[(self.cfg.ai_primary_url,self.cfg.ai_primary_key,"primary"),
-                     (self.cfg.ai_backup_url,self.cfg.ai_backup_key,"backup")]
-            sources.extend((item["base_url"],item["api_key"],item["label"]) for item in configured)
+            openai_profiles=[item for item in profiles if item["api_style"]=="openai"]
+            native_profiles=[item for item in profiles if item["api_style"]!="openai"]
+            legacy_sources=[(self.cfg.ai_primary_url,self.cfg.ai_primary_key,"primary"),
+                            (self.cfg.ai_backup_url,self.cfg.ai_backup_key,"backup")]
+
+        sources=list(legacy_sources)
+        sources.extend((item["base_url"],item["api_key"],item["label"]) for item in openai_profiles)
         seen_bases=set()
         for base,key,label in sources:
-            if not(base and key) or base in seen_bases: continue
+            if not(base and key) or base in seen_bases:
+                continue
             seen_bases.add(base)
             try:
-                # Count forced /models discovery too, so repeated dashboard tests
-                # cannot bypass the strict provider request guard. The parser
-                # accepts a model only when both input and output prices are explicit zero.
+                # Both discovery and generation are counted against the local guard.
                 self.store.reserve_ai_call(base)
                 discovered=discover_free_models(base,key,self.cfg.request_timeout)
             except RuntimeError:
                 continue
             for model in discovered:
                 candidates.append({"base":base,"model":model,"provider":label,"key":key})
+
+        # Native APIs expose their own model catalogs. Only entries with explicit
+        # zero prompt AND completion prices are admitted to testing or inference.
+        for profile in native_profiles:
+            base=profile["base_url"]
+            if not base or not profile["api_key"] or base in seen_bases:
+                continue
+            seen_bases.add(base)
+            try:
+                self.store.reserve_ai_call(base)
+                catalog=discover_provider_catalog(profile["id"],timeout=self.cfg.request_timeout)
+            except (RuntimeError,ValueError):
+                continue
+            for item in catalog.get("models",[]):
+                if item.get("free_verified") is True:
+                    candidates.append({"base":base,"model":item["model"],
+                                       "provider":profile["label"],"key":profile["api_key"]})
+
         unique={(x["base"],x["model"]):x for x in candidates}
         candidates=list(unique.values())
         safe_cache=[{k:v for k,v in item.items() if k!="key"} for item in candidates]
         self.store.set(cache_key,json.dumps({"checked_at":time.time(),"models":safe_cache}))
         return candidates
 
+    def _provider_profile(self,base):
+        from .providers import configured_provider_credentials
+        target=str(base or "").rstrip("/")
+        return next((item for item in configured_provider_credentials()
+                     if str(item.get("base_url","")).rstrip("/")==target),None)
+
     def _chat(self,base,key,model,messages,timeout=None):
-        if not(base and key and model): raise RuntimeError("API au modeli haijasanidiwa kikamilifu.")
-        request=urllib.request.Request(base.rstrip("/")+"/chat/completions",
-            data=json.dumps({"model":model,"messages":messages,"temperature":0.65,"max_tokens":220}).encode(),
-            headers={"Authorization":f"Bearer {key}","Content-Type":"application/json"},method="POST")
+        if not(base and key and model):
+            raise RuntimeError("API au modeli haijasanidiwa kikamilifu.")
+
+        profile=self._provider_profile(base)
+        api_style=profile.get("api_style","openai") if profile else "openai"
+        headers={"Content-Type":"application/json","Accept":"application/json"}
+
+        if api_style=="gemini":
+            model_name=str(model)
+            if model_name.startswith("models/"):
+                model_name=model_name[7:]
+            system_text="\\n\\n".join(str(item.get("content","")) for item in messages
+                                         if item.get("role")=="system" and item.get("content"))
+            contents=[]
+            for item in messages:
+                role=str(item.get("role","user"))
+                if role=="system":
+                    continue
+                content=str(item.get("content",""))
+                if content:
+                    contents.append({"role":"model" if role=="assistant" else "user",
+                                     "parts":[{"text":content}]})
+            if not contents:
+                raise RuntimeError("Gemini haijapokea ujumbe wa user.")
+            body={"contents":contents,
+                  "generationConfig":{"temperature":0.65,"maxOutputTokens":220}}
+            if system_text:
+                body["systemInstruction"]={"parts":[{"text":system_text}]}
+            url=base.rstrip("/")+"/models/"+quote(model_name,safe="-._~")+":generateContent"
+            headers["x-goog-api-key"]=key
+
+        elif api_style=="cloudflare_workers_ai":
+            account_id=str((profile or {}).get("account_id","")).strip()
+            if not account_id:
+                raise RuntimeError("Cloudflare Account ID haijawekwa.")
+            url=(base.rstrip("/")+"/accounts/"+quote(account_id,safe="")+
+                 "/ai/run/"+quote(str(model),safe="/@._-"))
+            body={"messages":messages,"temperature":0.65,"max_tokens":220,"stream":False}
+            headers["Authorization"]="Bearer "+key
+
+        elif api_style=="cohere":
+            root=base.rstrip("/")
+            url=(root if root.endswith("/v2") else root+"/v2")+"/chat"
+            body={"model":model,"messages":messages,"temperature":0.65,
+                  "max_tokens":220,"stream":False}
+            headers["Authorization"]="Bearer "+key
+            headers["X-Client-Name"]="MAYG"
+
+        else:
+            url=base.rstrip("/")+"/chat/completions"
+            body={"model":model,"messages":messages,"temperature":0.65,"max_tokens":220}
+            headers["Authorization"]="Bearer "+key
+
+        request=urllib.request.Request(url,data=json.dumps(body).encode(),
+                                       headers=headers,method="POST")
         try:
-            with urllib.request.urlopen(request,timeout=timeout or self.cfg.request_timeout) as r: data=json.loads(r.read().decode())
-        except urllib.error.HTTPError as e: raise RuntimeError(f"AI HTTP {e.code}: {e.read().decode('utf-8','replace')[:240]}") from e
-        except (urllib.error.URLError,TimeoutError,json.JSONDecodeError) as e: raise RuntimeError(f"AI haipatikani: {e}") from e
-        try: message=data["choices"][0]["message"]; answer=message.get("content")
-        except (KeyError,IndexError,TypeError,AttributeError) as e: raise RuntimeError("Muundo wa jibu la AI hautambuliki.") from e
+            with urllib.request.urlopen(request,timeout=timeout or self.cfg.request_timeout) as response:
+                data=json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            detail=exc.read().decode("utf-8","replace")[:240]
+            raise RuntimeError(f"AI HTTP {exc.code}: {detail}") from exc
+        except (urllib.error.URLError,TimeoutError,json.JSONDecodeError) as exc:
+            raise RuntimeError(f"AI haipatikani: {exc}") from exc
+
+        try:
+            if api_style=="gemini":
+                parts=data["candidates"][0]["content"]["parts"]
+                answer=" ".join(str(part.get("text","")) for part in parts if isinstance(part,dict))
+            elif api_style=="cloudflare_workers_ai":
+                result=data.get("result",{})
+                answer=result.get("response") if isinstance(result,dict) else None
+                if not answer and isinstance(result,dict) and result.get("choices"):
+                    answer=result["choices"][0]["message"].get("content")
+            elif api_style=="cohere":
+                content=data["message"].get("content")
+                if isinstance(content,list):
+                    answer=" ".join(str(part.get("text","")) for part in content
+                                    if isinstance(part,dict) and part.get("text"))
+                else:
+                    answer=content
+            else:
+                message=data["choices"][0]["message"]
+                answer=message.get("content")
+        except (KeyError,IndexError,TypeError,AttributeError) as exc:
+            raise RuntimeError("Muundo wa jibu la AI hautambuliki.") from exc
+
         if isinstance(answer,list):
-            answer=" ".join(str(x.get("text","")) for x in answer if isinstance(x,dict) and x.get("text"))
+            answer=" ".join(str(item.get("text","")) for item in answer
+                            if isinstance(item,dict) and item.get("text"))
         if not isinstance(answer,str) or not answer.strip():
-            # Some providers/models return content=null or an empty body for reasoning-only responses.
-            # Treat that as a failed model attempt so failover can try another free model.
-            raise RuntimeError("Modeli imerudisha jibu tupu (content=null). Jaribu modeli nyingine.")
+            raise RuntimeError("Modeli imerudisha jibu tupu. Jaribu modeli nyingine.")
         return answer.strip()
 
     def messages_for(self,number,new_message=None):
