@@ -176,7 +176,7 @@ class Store:
             (base,model,int(bool(ok)),int(not ok),int(latency_ms),time.time() if ok else None,str(error)[:180]))
         self.db.execute("DELETE FROM ai_logs WHERE created_at<?",(time.time()-90*86400,))
         self.db.commit()
-    def reserve_ai_call(self,provider,now=None,max_daily=30,max_per_minute=4):
+    def reserve_ai_call(self,provider,now=None,max_daily=30,max_per_minute=4,usage_class='chat'):
         """Conservative local usage guard. Failed calls count because the provider may bill them."""
         now=float(now if now is not None else time.time())
         provider=str(provider or "unknown")[:240]
@@ -185,13 +185,15 @@ class Store:
         cooldown=self.db.execute("SELECT until_ts,reason FROM ai_provider_cooldowns WHERE provider=?",(provider,)).fetchone()
         if cooldown and float(cooldown["until_ts"])>now:
             raise RuntimeError("Provider imesimamishwa kwa ulinzi wa matumizi hadi cooldown iishe.")
-        minute=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE created_at>=?",(now-60,)).fetchone()["n"])
+        usage_class = "discovery" if usage_class == "discovery" else "chat"
+        usage_provider = usage_class + ":" + provider
+        minute=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE provider LIKE ? AND created_at>=?",(usage_class + ":%",now-60)).fetchone()["n"])
         daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE created_at>=?",(day_start,)).fetchone()["n"])
-        provider_daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE provider=? AND created_at>=?",(provider,day_start)).fetchone()["n"])
+        provider_daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE provider IN (?,?) AND created_at>=?",("chat:"+provider,"discovery:"+provider,day_start)).fetchone()["n"])
         if minute>=max(1,int(max_per_minute)): raise RuntimeError(f"Kikomo cha ulinzi: maombi {max_per_minute} kwa dakika yamefikiwa.")
         if provider_daily>=max(1,int(max_daily)): raise RuntimeError(f"Kikomo cha ulinzi: provider amefikia maombi {max_daily} kwa siku.")
         if daily>=60: raise RuntimeError("Kikomo cha ulinzi: MAYG imefikia maombi 60 ya AI kwa siku.")
-        self.db.execute("INSERT INTO ai_usage(provider,created_at) VALUES(?,?)",(provider,now))
+        self.db.execute("INSERT INTO ai_usage(provider,created_at) VALUES(?,?)",(usage_provider,now))
         self.db.commit()
 
     def cooldown_ai_provider(self,provider,seconds=3600,reason=""):
@@ -306,7 +308,7 @@ class AIEngine:
         if not profile:
             raise RuntimeError("Weka API key ya provider hii kwanza.")
         limit={"groq":20,"gemini":10,"cohere":10,"cloudflare":3}.get(provider_id,30) if profile.get("free_tier_enabled") else 30
-        self.store.reserve_ai_call(profile["base_url"],max_daily=limit,max_per_minute=12)
+        self.store.reserve_ai_call(profile["base_url"],max_daily=limit,max_per_minute=12,usage_class="discovery")
         return discover_provider_catalog(provider_id,timeout=self.cfg.request_timeout)
 
     def discover_models(self, force=False, provider_id=None):
