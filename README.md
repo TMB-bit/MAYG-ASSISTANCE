@@ -67,7 +67,7 @@ Kisha washa:
 .anza
 ~~~
 
-MAYG hutumia modeli zenye bei ya input na output iliyo wazi kuwa sifuri, au modeli za free-tier kwa Groq, Gemini na Cloudflare pale Admin anapowasha uthibitisho wa mpango wa bure wa akaunti hiyo. Free-tier mode si dhamana ya kutokuwa na billing: hakikisha billing imezimwa na masharti ya provider yanaruhusu matumizi ya bure. Modeli huchaguliwa kwa bahati nasibu kwa kuzingatia modeli kuu/akiba; ikifeli, MAYG hujaribu hadi providers nne tofauti kwa kila jibu, kulingana na kikomo cha maombi kwa dakika. Ikiwa hakuna modeli salama iliyothibitishwa au zote zikifeli, haitatuma jibu la AI.
+MAYG hutumia modeli zenye bei ya input na output iliyo wazi kuwa sifuri, au modeli za free-tier kwa Groq, Gemini na Cloudflare pale Admin anapowasha uthibitisho wa mpango wa bure wa akaunti hiyo. Free-tier mode si dhamana ya kutokuwa na billing: hakikisha billing imezimwa na masharti ya provider yanaruhusu matumizi ya bure. Modeli huchaguliwa kwa kuzingatia modeli kuu/akiba; ikifeli, MAYG hujaribu hadi modeli nne kwa kila jibu. Mfumo hupendelea kujaribu providers tofauti kwanza, kisha hujaribu modeli nyingine za provider ileile pale hakuna provider mwingine mwenye modeli ya bure iliyothibitishwa. Modeli za tool-call-only, audio, image, video na embedding hazitumiki kwenye mazungumzo ya kawaida. Orodha ya modeli huwekwa kwenye cache na husafishwa upya provider anapoongezwa au kufutwa. Ikiwa hakuna modeli salama iliyothibitishwa au zote zikifeli, haitatuma jibu la AI.
 
 ## Amri za mmiliki
 
