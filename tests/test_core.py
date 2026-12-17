@@ -138,6 +138,34 @@ class CoreTests(unittest.TestCase):
             self.assertEqual(calls, [".simama"])
             bot.store.close()
 
+    def test_contact_language_profiles_are_isolated_by_phone_number(self):
+        with tempfile.TemporaryDirectory() as d:
+            store = Store(d + "/db.sqlite3")
+            import time
+            now = time.time()
+            store.add_message("p1", "+255712345678", "out", "Poa bro, nipo sawa", now, "owner_manual")
+            store.add_message("p2", "+255712345678", "in", "Habari za leo?", now, "contact")
+            store.add_message("a1", "+255713345678", "out", "Hello, thanks for calling", now, "owner_manual")
+            store.add_message("a2", "+255713345678", "in", "Good morning, how are you?", now, "contact")
+            peter = store.contact_intelligence_profile("+255712345678")
+            asha = store.contact_intelligence_profile("+255713345678")
+            self.assertEqual(peter["language"], "Kiswahili")
+            self.assertEqual(peter["incoming_language"], "Kiswahili")
+            self.assertEqual(asha["language"], "Kiingereza")
+            self.assertEqual(asha["incoming_language"], "Kiingereza")
+            store.close()
+
+    def test_contact_profile_does_not_learn_sensitive_messages(self):
+        with tempfile.TemporaryDirectory() as d:
+            store = Store(d + "/db.sqlite3")
+            import time
+            store.add_message("sensitive-style", "+255712345678", "out",
+                              "OTP yako ni 123456", time.time(), "owner_manual", True)
+            profile = store.contact_intelligence_profile("+255712345678")
+            self.assertEqual(profile["examples"], 0)
+            self.assertEqual(profile["language"], "haijabainika")
+            store.close()
+
     def test_ai_context_does_not_duplicate_triggering_sms(self):
         from mayg.core import AIEngine
 
