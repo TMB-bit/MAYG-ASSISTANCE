@@ -189,7 +189,7 @@ class Store:
         usage_provider = usage_class + ":" + provider
         minute=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE provider LIKE ? AND created_at>=?",(usage_class + ":%",now-60)).fetchone()["n"])
         daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE created_at>=?",(day_start,)).fetchone()["n"])
-        provider_daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE provider IN (?,?) AND created_at>=?",("chat:"+provider,"discovery:"+provider,day_start)).fetchone()["n"])
+        provider_daily=int(self.db.execute("SELECT COUNT(*) n FROM ai_usage WHERE provider IN (?,?,?) AND created_at>=?",("chat:"+provider,"discovery:"+provider,provider,day_start)).fetchone()["n"])
         if minute>=max(1,int(max_per_minute)): raise RuntimeError(f"Kikomo cha ulinzi: maombi {max_per_minute} kwa dakika yamefikiwa.")
         if provider_daily>=max(1,int(max_daily)): raise RuntimeError(f"Kikomo cha ulinzi: provider amefikia maombi {max_daily} kwa siku.")
         if daily>=60: raise RuntimeError("Kikomo cha ulinzi: MAYG imefikia maombi 60 ya AI kwa siku.")
