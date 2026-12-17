@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from mayg.provider_catalog import _model_rows, discover_provider_catalog
+from mayg.provider_catalog import _model_rows, discover_provider_catalog, validate_provider_credentials
 
 
 class ProviderCatalogTests(unittest.TestCase):
@@ -47,6 +47,56 @@ class ProviderCatalogTests(unittest.TestCase):
         with patch("mayg.provider_catalog.configured_provider_credentials", return_value=[]):
             with self.assertRaisesRegex(RuntimeError, "API key"):
                 discover_provider_catalog("gemini")
+
+
+    def test_validation_uses_temporary_credentials_and_restores_saved_key(self):
+        import os
+        from mayg.providers import env_names
+        names = env_names("groq")
+        observed = {}
+
+        def fake_discovery(provider_id, timeout):
+            observed["key"] = os.environ.get(names["api_key"])
+            observed["base"] = os.environ.get(names["base_url"])
+            return {"available": 4, "free_verified": 2, "blocked_unverified": 2}
+
+        with patch.dict(os.environ, {names["api_key"]: "existing-key"}, clear=False), \\
+             patch("mayg.provider_catalog.discover_provider_catalog", side_effect=fake_discovery):
+            result = validate_provider_credentials(
+                "groq", api_key="temporary-key",
+                base_url="https://api.groq.com/openai/v1", timeout=7
+            )
+            self.assertEqual(os.environ.get(names["api_key"]), "existing-key")
+
+        self.assertEqual(observed["key"], "temporary-key")
+        self.assertEqual(observed["base"], "https://api.groq.com/openai/v1")
+        self.assertEqual(result["available"], 4)
+        self.assertEqual(result["free_verified"], 2)
+        self.assertTrue(result["valid"])
+
+    def test_validation_restores_environment_when_provider_rejects_key(self):
+        import os
+        from mayg.providers import env_names
+        names = env_names("openrouter")
+        with patch.dict(os.environ, {names["api_key"]: "existing-key"}, clear=False), \\
+             patch("mayg.provider_catalog.discover_provider_catalog",
+                   side_effect=RuntimeError("Provider amekataa ombi (HTTP 401).")):
+            with self.assertRaisesRegex(RuntimeError, "HTTP 401"):
+                validate_provider_credentials(
+                    "openrouter", api_key="bad-key",
+                    base_url="https://openrouter.ai/api/v1"
+                )
+            self.assertEqual(os.environ.get(names["api_key"]), "existing-key")
+
+    def test_validation_rejects_unsupported_free_tier_before_network(self):
+        with patch("mayg.provider_catalog.discover_provider_catalog") as discover:
+            with self.assertRaisesRegex(ValueError, "free-tier mode"):
+                validate_provider_credentials(
+                    "sambanova", api_key="key",
+                    base_url="https://api.sambanova.ai/v1",
+                    free_tier_enabled=True
+                )
+            discover.assert_not_called()
 
 
 if __name__ == "__main__":
