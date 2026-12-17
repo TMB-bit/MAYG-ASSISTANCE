@@ -694,7 +694,7 @@ class PlaygroundUsageIsolationTests(unittest.TestCase):
             store=Store(d+"/usage.sqlite3")
             now=1_800_000_000
             for i in range(60):
-                store.reserve_ai_call("https://provider.example",now=now+i*61)
+                store.reserve_ai_call("https://provider-"+str(i)+".example",now=now+i*61)
             # Playground remains usable after the SMS/chat budget is exhausted.
             store.reserve_ai_call("https://provider.example",now=now+60*61,
                                   max_per_minute=4,usage_class="playground")
