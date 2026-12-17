@@ -557,7 +557,10 @@ class StrictAIUsageGuardTests(unittest.TestCase):
             store=Store(d+"/guard.sqlite3")
             now=1_800_000_000
             for i in range(4):
-                store.reserve_ai_call("https://catalog.example",now=now,max_per_minute=12)
+                store.reserve_ai_call("https://catalog.example",now=now,max_per_minute=12,usage_class="discovery")
+            store.reserve_ai_call("https://chat.example",now=now)
+            for i in range(4):
+                store.reserve_ai_call("https://chat.example",now=now)
             with self.assertRaisesRegex(RuntimeError,"4 kwa dakika"):
                 store.reserve_ai_call("https://chat.example",now=now)
             store.close()
