@@ -74,6 +74,21 @@ def save_provider(provider_id, api_key, base_url="", account_id="", env_path=".e
  return provider_summary(provider_id,{**values,names["api_key"]:api_key})
 
 
+def configured_provider_credentials(env=None):
+    """Return configured provider credentials for local adapter calls only."""
+    env=os.environ if env is None else env
+    configured=[]
+    for provider_id,spec in PROVIDERS.items():
+        names=env_names(provider_id)
+        base=str(env.get(names["base_url"],spec["base_url"])).strip().rstrip("/")
+        key=str(env.get(names["api_key"],"")).strip()
+        account=str(env.get(names["account_id"],"")).strip()
+        if base and key:
+            configured.append({"id":provider_id,"label":spec["label"],"base_url":base,
+                "api_key":key,"account_id":account,"api_style":spec["api_style"]})
+    return configured
+
+
 def configured_openai_providers(env=None):
  """Return configured OpenAI-compatible providers; pricing is verified separately by ai_manager."""
  env=os.environ if env is None else env
