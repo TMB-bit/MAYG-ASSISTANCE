@@ -51,6 +51,8 @@ def _model_rows(provider_id: str, payload: object) -> list[dict]:
             if name:
                 rows.append({"model": name, "free_verified": False, "pricing": "key_tier_dependent"})
         return rows
+    from .ai_manager import parse_free_models
+    verified_free = set(parse_free_models(payload))
     source = payload.get("data", [])
     if not isinstance(source, list):
         return rows
@@ -60,13 +62,7 @@ def _model_rows(provider_id: str, payload: object) -> list[dict]:
         model = str(item.get("id", "")).strip()
         if not model:
             continue
-        pricing = item.get("pricing")
-        free = isinstance(pricing, dict)
-        if free:
-            try:
-                free = float(pricing.get("prompt")) == 0.0 and float(pricing.get("completion")) == 0.0
-            except (TypeError, ValueError):
-                free = False
+        free = model in verified_free
         rows.append({"model": model, "free_verified": bool(free),
                      "pricing": "explicit_zero" if free else "unverified"})
     return rows
